@@ -6,7 +6,7 @@ import { PROMPT, SCHEMA } from './_lib/prompt.js'
 // A temporary endpoint for comparing how well AI models read Salesforce
 // screenshots. It never runs on the live site and needs a one-off token.
 const TOKEN_HASH = '6a32932903961cb817b099bb06909d342a742b8cc24b1d48ea349e7942cb23ee'
-const MODELS = ['gpt-5.4-mini', 'gpt-6.2-sol', 'claude-sonnet-5.6', 'claude-opus-5.6']
+const MODELS = ['gpt-5.4-mini', 'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'claude-sonnet-5.6', 'claude-opus-5.6']
 
 const allowed = (token: unknown) =>
   timingSafeEqual(createHash('sha256').update(String(token ?? '')).digest(), Buffer.from(TOKEN_HASH, 'hex'))
