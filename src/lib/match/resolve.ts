@@ -415,13 +415,25 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
     if (doubts.length) return settle('check', 'add', doubts[0])
     if (!reading.procedure.name) return settle('check', 'add', 'Salesforce shows no procedure for this row.')
     if (shot.kind === 'scheduled') {
-      return reading.time ? settle('ready', 'add', 'New case, already scheduled in Salesforce.') : settle('check', 'add', 'No time is shown.')
+      return reading.time ? settle('ready', 'add', 'New case, already fast tracked in Salesforce.') : settle('check', 'add', 'No time is shown.')
     }
     if (reading.status === 'cancelled') return settle('skip', 'skip', 'Cancelled in Salesforce and not in your planner.')
     if (reading.status === '' || reading.status === 'other') return settle('check', 'add', row.status ? `Salesforce status is “${row.status}”.` : 'No status is shown.')
     if (shot.kind === 'auto' && reading.date <= today) return settle('ready', 'add', 'No matching fast track.')
     if (completed && reading.date > today) return settle('check', 'add', 'Marked completed, but the date is in the future.')
-    if (reading.scheduled) return settle('check', 'add', 'Fast tracked in Salesforce, but not in your planner.')
+    if (reading.scheduled) {
+      // A fast track of this surgeon's still waiting nearby could be this one, moved or changed.
+      const waiting = Object.values(planner.cases)
+        .filter((c) => c.fastTracking && !c.reconciled && !claimed.has(c.id) && c.facility === reading.facility.name &&
+          surgeonScore(reading.surgeon.name, c.surgeon) >= 0.9 && Math.abs(daysBetween(c.date, reading.date)) <= MAX_DAY_SHIFT)
+        .map((c): Evidence => {
+          const dayShift = daysBetween(c.date, reading.date)
+          const procedure = procedureScore(reading.procedure.name, c.procedure)
+          return { case: c, score: 20 * procedure - 9 * Math.abs(dayShift), sure: false, dayShift, minutesApart: null, differences: [...(dayShift ? ['date' as const] : []), ...(procedure < 0.85 ? ['procedure' as const] : [])] }
+        }).sort((a, b) => b.score - a.score)
+      if (waiting.length) return { ...settle('check', 'add', 'Fast tracked in Salesforce, but not in your planner. Is it one of these, moved or changed?'), options: waiting }
+      return settle('ready', 'add', 'Fast tracked in Salesforce, but not in your planner.')
+    }
     return settle('ready', 'add', 'No matching fast track.')
   })
 

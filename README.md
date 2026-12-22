@@ -5,7 +5,7 @@ A planner for robotic cases. Plan the week, fast track cases, then reconcile the
 ## How a case moves
 
 1. **Planned.** Added by hand under Week, with a date, hospital, surgeon, procedure and time.
-2. **Fast tracked.** Scheduled in Salesforce. Tap the bolt, or import a *Scheduled Procedures* screenshot.
+2. **Fast tracked.** Entered in Salesforce ahead of time. Tap the bolt, or import a *Scheduled Procedures* screenshot.
 3. **Reconciled.** It happened. Import a *Procedures* or *Auto Reconciled Cases* screenshot, or tap the check.
 4. **Cancelled F/U.** It was fast tracked and did not happen, so it needs a follow-up.
 

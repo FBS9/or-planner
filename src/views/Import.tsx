@@ -10,7 +10,7 @@ import { useSync } from '../state/sync'
 import { useApp } from '../ui/app-context'
 import { Combobox } from '../ui/Combobox'
 
-const KINDS: Record<ShotKind, string> = { scheduled: 'Scheduled Procedures', auto: 'Auto Reconciled Cases', history: 'Procedures', unknown: 'Not recognized' }
+const KINDS: Record<ShotKind, string> = { scheduled: 'Fast tracked cases', auto: 'Auto Reconciled Cases', history: 'Procedures', unknown: 'Not recognized' }
 const cases = (n: number) => (n === 1 ? '1 case' : `${n} cases`)
 
 export function Import() {
@@ -43,7 +43,7 @@ export function Import() {
           onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); if (!isDemo) addFiles(e.dataTransfer.files) }}>
           <ImageUp />
           <strong>{isDemo ? 'Load sample screenshots' : 'Choose, drop or paste screenshots'}</strong>
-          {!state.uploads.length && <span>Scheduled Procedures, Procedures or Auto Reconciled Cases. Finished cases are paired with the ones you fast tracked.</span>}
+          {!state.uploads.length && <span>Fast tracked cases (Salesforce calls that list Scheduled Procedures), Procedures, or Auto Reconciled Cases. Finished cases are paired with the ones you fast tracked.</span>}
         </button>
       )}
       <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files!); e.target.value = '' }} />
@@ -64,7 +64,8 @@ export function Import() {
       {ready.length > 0 && (
         <section>
           <h2 className="section-title">Ready <span className="count">{ready.length}</span></h2>
-          <ul className="pairs">{ready.map((item) => <Pair key={item.id} item={item} />)}</ul>
+          <p className="lead">Each row is one case from your screenshots. Nothing changes in your planner until you tap Apply.</p>
+          <ul className="pairs"><PairHeads />{ready.map((item) => <Pair key={item.id} item={item} />)}</ul>
         </section>
       )}
 
@@ -73,7 +74,7 @@ export function Import() {
       {skipped.length > 0 && (
         <details className="skipped">
           <summary>Nothing to do <span className="count">{skipped.length}</span><ChevronDown /></summary>
-          <ul className="pairs">{skipped.map((item) => <Pair key={item.id} item={item} />)}</ul>
+          <ul className="pairs"><PairHeads />{skipped.map((item) => <Pair key={item.id} item={item} />)}</ul>
         </details>
       )}
 
@@ -105,7 +106,7 @@ function ShotRow({ upload: u }: { upload: Upload }) {
         {shot && shot.kind !== 'unknown' && <span className="quiet">{shot.rows.length === 1 ? '1 row' : `${shot.rows.length} rows`}{shot.accountName && ` from ${shot.accountName}`}</span>}
         {shot?.kind === 'unknown' && <span className="problem">This does not look like one of the three Salesforce lists.</span>}
         {short && <span className="problem"><TriangleAlert />{shot.visibleRowCount} rows are visible but {shot.rows.length} were read. Compare them, or try again.</span>}
-        {shot?.kind === 'history' && !shot.scheduledColumnVisible && <span className="quiet">The Scheduled Start Date column is not in the picture, so new cases are marked as add ons.</span>}
+        {shot?.kind === 'history' && !shot.scheduledColumnVisible && <span className="quiet">The Scheduled Start Date column, which shows what was fast tracked, is not in the picture. New cases are marked as add ons.</span>}
         {shot?.kind === 'history' && names.length > 1 && (!shot.accountName || shot.facility || !names.includes(shot.accountName)) && (
           <select className="filter" aria-label="Hospital for this screenshot" value={shot.facility ?? ''} onChange={(e) => patchShot(u.id, { facility: e.target.value || undefined })}>
             <option value="">{shot.accountName ? `Match “${shot.accountName}” for me` : 'Work out the hospital from the surgeons'}</option>
@@ -150,6 +151,8 @@ function FromPlanner({ item: c, differences = [], pair }: { item: Case; differen
 /** Finished or under way in Salesforce, with no fast track behind it. */
 const addsOn = (item: Item) => (item.action === 'add' || item.action === 'reconcile') && item.shot.kind !== 'scheduled' && !item.fastTracking && !item.match?.case.fastTracking
 
+const PairHeads = () => <li className="pair-heads" aria-hidden><span>In Salesforce</span><span>What Apply does</span><span>In your planner now</span></li>
+
 function Pair({ item }: { item: Item }) {
   const [open, setOpen] = useState(false)
   if (open) return <Question item={item} onClose={() => setOpen(false)} />
@@ -157,7 +160,7 @@ function Pair({ item }: { item: Item }) {
     <li className={`pair ${item.state === 'skip' ? 'skip' : item.action}`}>
       <FromSalesforce item={item} />
       <div className="pair-link"><b>{item.action === 'add' && addsOn(item) ? 'Add on' : LABELS[item.action]}</b><small>{item.reason}</small></div>
-      {item.match ? <FromPlanner item={item.match.case} differences={item.match.differences} pair /> : <div className="side none">{item.state === 'skip' ? '' : <>New case{item.fastTracking && ', fast tracked'}{addsOn(item) && ', add on'}{item.reconciled && ', reconciled'}</>}</div>}
+      {item.match ? <FromPlanner item={item.match.case} differences={item.match.differences} pair /> : <div className="side none">{item.state === 'skip' ? '' : <>Not there yet. It will be added{item.fastTracking && ' as fast tracked'}{addsOn(item) && ' as an add on'}{item.reconciled && ' and reconciled'}.</>}</div>}
       <button type="button" className="button small" onClick={() => setOpen(true)}>Change</button>
     </li>
   )
@@ -180,7 +183,7 @@ function Question({ item, onClose }: { item: Item; onClose?: () => void }) {
     <li className="question">
       <div className="question-top">
         <FromSalesforce item={item} />
-        <span className="tag">{shot.kind === 'auto' ? 'Auto reconciled' : row.status || KINDS[shot.kind]}{row.scheduled && `, scheduled ${row.scheduled}`}</span>
+        <span className="tag">{shot.kind === 'auto' ? 'Auto reconciled' : row.status || KINDS[shot.kind]}{row.scheduled && ', fast tracked'}</span>
       </div>
       <p className="why">{item.reason}</p>
 
@@ -199,7 +202,7 @@ function Question({ item, onClose }: { item: Item; onClose?: () => void }) {
       )}
 
       {options.length > 0 && (
-        <ul className="options">
+        <><p className="options-title">In your planner now</p><ul className="options">
           {options.map((o) => (
             <li key={o.case.id}>
               <FromPlanner item={o.case} differences={o.differences} />
@@ -208,7 +211,7 @@ function Question({ item, onClose }: { item: Item; onClose?: () => void }) {
               </button>
             </li>
           ))}
-        </ul>
+        </ul></>
       )}
 
       {editing && (

@@ -132,8 +132,13 @@ describe('completed cases', () => {
       expect(isAddOn({ ...added, fastTracking: true })).toBe(false)
     })
   })
-  it('asks before adding a scheduled and completed case the planner never had', () => {
-    expect(one(planner(), history([row()]))).toMatchObject({ state: 'check', action: 'add', fastTracking: true, reconciled: true })
+  it('adds a finished case Salesforce shows as fast tracked, and marks it so', () => {
+    expect(one(planner(), history([row()]))).toMatchObject({ state: 'ready', action: 'add', fastTracking: true, reconciled: true })
+  })
+  it('asks when a fast track by the same surgeon is still waiting nearby', () => {
+    const c = kase({ date: '2026-03-18', procedure: 'Colostomy Closure' })
+    const item = one(planner(c), history([row()]))
+    expect(item).toMatchObject({ state: 'check', action: 'add', options: [{ case: { id: c.id }, dayShift: -2, differences: ['date', 'procedure'] }] })
   })
   it('asks when a completed case is in the future', () => {
     expect(one(planner(kase({ date: '2026-03-25' })), history([row({ date: '3/25/2026' })])).state).toBe('check')

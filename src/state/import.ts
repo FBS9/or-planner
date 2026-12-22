@@ -135,7 +135,7 @@ export function addDemoShots() {
   const shots: Omit<Shot, 'id' | 'visibleRowCount'>[] = [
     { name: `Procedures, ${first}`, kind: 'history', accountName: first, scheduledColumnVisible: true, rows: list },
     { name: 'Auto Reconciled Cases', kind: 'auto', accountName: '', scheduledColumnVisible: false, rows: at(second).map((c, i) => row(c, { hospital: c.facility, scheduled: '', status: '', number: `C3227${String(1000 + i * 37)}`, time: c.time || '9:42 AM' })) },
-    { name: 'Scheduled Procedures', kind: 'scheduled', accountName: '', scheduledColumnVisible: false, rows: all.filter((c) => c.date > today).slice(0, 9).map((c) => row(c, { hospital: c.facility, time: c.time || '6:00 AM', scheduled: '', status: '' })) },
+    { name: 'Fast tracked cases', kind: 'scheduled', accountName: '', scheduledColumnVisible: false, rows: all.filter((c) => c.date > today).slice(0, 9).map((c) => row(c, { hospital: c.facility, time: c.time || '6:00 AM', scheduled: '', status: '' })) },
   ]
   set({
     uploads: [...state.uploads, ...shots.map((shot): Upload => {
