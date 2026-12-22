@@ -292,6 +292,10 @@ select option { background: var(--surface); color: var(--ink); }
 .case-card p { color: var(--mute); overflow-wrap: anywhere; } .case-card .close { position: absolute; top: 8px; right: 8px; }
 .case-card .status { display: flex; align-items: center; gap: 9px; margin: 12px 0 14px; color: var(--ink); }
 .card-acts { display: flex; flex-wrap: wrap; gap: 8px; } .card-acts > * { flex: 1 1 auto; padding: 0 12px; }
+.explain { display: grid; gap: 16px; } .explain > p { color: var(--mute); text-wrap: pretty; } .explain > p b { color: var(--ink); }
+.explain .status { display: grid; gap: 13px; } .explain li { display: flex; gap: 13px; } .explain li b { display: block; font-weight: 650; } .explain li span { color: var(--mute); } .explain li b { color: var(--ink); }
+.explain li svg { width: 19px; height: 19px; margin-top: 2px; flex: none; }
+.explain .status i { width: 19px; height: 19px; margin-top: 2px; border-radius: 6px; }
 @keyframes pop { from { opacity: 0; transform: scale(.92); } }
 .reader { position: fixed; z-index: 4; right: var(--side); top: 110px; width: min(420px, 100vw - 36px); height: 270px; pointer-events: none; animation: drop .5s cubic-bezier(.3, 1.3, .5, 1); }
 .say:has(> .notice) ~ .reader { top: 172px; }

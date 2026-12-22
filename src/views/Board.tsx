@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronLeft, ChevronRight, LoaderCircle, Plus, ScanText, Settings, Share, Square, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronLeft, ChevronRight, CircleQuestionMark, LoaderCircle, Plus, ScanText, Settings, Share, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Field } from '../field/engine'
 import { dayScene, monthsScene, pilesScene, shortNames, weekScene, whenText, type Pile, type Scene } from '../field/layout'
@@ -70,6 +70,7 @@ export function Board({ zoom, banner, hidden }: { zoom: Zoom; banner: ReactNode;
   const [back, setBack] = useState(0)
   const [sort, setSort] = useState<SortBy>('week')
   const [list, setList] = useState<{ title: string; cases: Case[] } | null>(null)
+  const [explaining, setExplaining] = useState(false)
   const [draft, setDraft] = useState('')
   const [typing, setTyping] = useState(false)
   const wide = size.width >= 900
@@ -135,7 +136,12 @@ export function Board({ zoom, banner, hidden }: { zoom: Zoom; banner: ReactNode;
     })
   }
 
-  const read = () => (isDemo ? (calm(), addDemoShots()) : sync.email ? files.current?.click() : signInFirst('read screenshots'))
+  // Choosing, pasting or dropping pictures all count as an answer to the panel.
+  useEffect(() => setExplaining(false), [reader.uploads.length])
+  const choose = () => {
+    if (!isDemo && !sync.email) setExplaining(false)
+    if (isDemo) { calm(); addDemoShots() } else if (sync.email) files.current?.click(); else go('setup')
+  }
   const signInFirst = (what: string) => { calm(); setNote({ headline: `Sign in to ${what}.`, detail: 'It uses the same account that keeps your phone and computer in step.', actions: <button type="button" className="solid" onClick={() => go('setup')}>Go to sign in</button> }) }
 
   const share = async (which: string[]) => {
@@ -243,7 +249,7 @@ export function Board({ zoom, banner, hidden }: { zoom: Zoom; banner: ReactNode;
       const inWeek = weekOf(today, planner.weekStartDay)[0] === target.week
       return zoomTo('week', inWeek ? today : addDays(target.week, planner.weekStartDay === 'Monday' ? 0 : 1))
     }
-    if (target && 'gap' in target) return setNote({ headline: `Nothing saved from ${formatShort(target.gap[0])} to ${formatShort(target.gap[1])}.`, detail: 'These weeks are missing, not empty, so they are left out of every average. Read the Procedures lists for those dates, as many at once as you like.', actions: <button type="button" className="solid" onClick={read}>Read screenshots</button> })
+    if (target && 'gap' in target) return setNote({ headline: `Nothing saved from ${formatShort(target.gap[0])} to ${formatShort(target.gap[1])}.`, detail: 'These weeks are missing, not empty, so they are left out of every average. Read the Procedures lists for those dates, as many at once as you like.', actions: <button type="button" className="solid" onClick={() => setExplaining(true)}>Update from Salesforce</button> })
     if (target && 'group' in target) {
       const source = answer ? answer.cases : overview?.shown ?? []
       const pile = sortInto(source, answer?.by ?? sort, planner.weekStartDay).find((p) => p.name === target.group)
@@ -404,7 +410,7 @@ export function Board({ zoom, banner, hidden }: { zoom: Zoom; banner: ReactNode;
         <div className="say-row">
           <h1 aria-live="polite" data-long={long > 70 ? 2 : long > 38 ? 1 : undefined}>{heading.headline}</h1>
           <div className="tools">
-            <button type="button" className="solid" onClick={read} aria-label="Read screenshots"><ScanText /><span>Read screenshots</span></button>
+            <button type="button" className="solid" onClick={() => setExplaining(true)} aria-label="Update from Salesforce"><ScanText /><span>Update from Salesforce</span></button>
             <button type="button" className="soft icon" onClick={() => go('setup')} aria-label="Setup"><Settings /></button>
           </div>
         </div>
@@ -452,6 +458,23 @@ export function Board({ zoom, banner, hidden }: { zoom: Zoom; banner: ReactNode;
         </form>
       </div>
       <input ref={files} type="file" accept="image/*" multiple hidden onChange={(e) => { calm(); addFiles(e.target.files!); e.target.value = '' }} />
+
+      {explaining && (
+        <Sheet title="Update from Salesforce" onClose={() => setExplaining(false)}
+          footer={<button type="button" className="button primary" onClick={choose}>{isDemo ? 'Try it with sample screenshots' : sync.email ? 'Choose screenshots' : 'Sign in to start'}</button>}>
+          <div className="explain">
+            <p>Take screenshots of your Salesforce lists and choose them here, as many as you like. The app reads every row and compares it with your planner.</p>
+            <ul className="status">
+              <li><i className="full" /><span><b>You fast tracked it</b>That case is marked reconciled.</span></li>
+              <li><i className="add full" /><span><b>It happened, but was never in your planner</b>It comes in as an add on.</span></li>
+              <li><Check /><span><b>It is already in your planner</b>No second copy is made.</span></li>
+              <li><CircleQuestionMark /><span><b>The app is not sure</b>It asks you.</span></li>
+            </ul>
+            <p>Nothing changes until you press Apply, and you can undo it.</p>
+            <p><b>Which lists to use:</b> Procedures or Auto Reconciled Cases for what happened. Scheduled Procedures for what you fast tracked.</p>
+          </div>
+        </Sheet>
+      )}
 
       {list && (
         <Sheet title={list.title} onClose={() => setList(null)}>
