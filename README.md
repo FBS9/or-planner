@@ -15,6 +15,7 @@ The AI only copies the rows it sees, and marks what is hard to read. It decides 
 
 - One clear match is ready to apply. Anything uncertain becomes a question, and is never applied on its own.
 - The same case on two screens, or in a screenshot imported twice, counts once.
+- A case with no matching fast track is marked **Add on**. Marking it fast tracked later clears that.
 - Fast-tracked cases missing from a list that covers their hospital and dates are pointed out.
 - When you correct a name, it is remembered for next time.
 

@@ -7,6 +7,12 @@ export type CaseState = 'planned' | 'fast' | 'overdue' | 'done'
 export const stateOf = (c: Case, today = todayKey()): CaseState =>
   c.reconciled ? 'done' : c.fastTracking ? (c.date < today ? 'overdue' : 'fast') : 'planned'
 
+/**
+ * Came in from Salesforce with no fast track behind it. Worked out from the
+ * case each time, so marking it fast tracked later clears it.
+ */
+export const isAddOn = (c: Case) => !c.fastTracking && Boolean(c.salesforceImportedAt) && (c.reconciled || Boolean(c.salesforceStatus))
+
 export const STATE_NAMES: Record<CaseState, string> = {
   planned: 'Planned', fast: 'Fast tracked', overdue: 'Fast tracked, not reconciled', done: 'Reconciled',
 }
@@ -43,7 +49,7 @@ export function toCsv(planner: Planner): string {
   const rows = Object.values(planner.cases).sort((a, b) => a.date.localeCompare(b.date) || a.facility.localeCompare(b.facility))
   const yes = (value: boolean) => (value ? 'Yes' : 'No')
   return [
-    ['Date', 'Hospital', 'Time', 'Surgeon', 'Procedure', 'Fast tracked', 'Reconciled', 'Growth', 'Notes', 'Salesforce number'],
-    ...rows.map((c) => [c.date, c.facility, c.time, c.surgeon, c.procedure, yes(c.fastTracking), yes(c.reconciled), yes(c.growth), c.notes, c.salesforceNumber]),
+    ['Date', 'Hospital', 'Time', 'Surgeon', 'Procedure', 'Fast tracked', 'Add on', 'Reconciled', 'Growth', 'Notes', 'Salesforce number'],
+    ...rows.map((c) => [c.date, c.facility, c.time, c.surgeon, c.procedure, yes(c.fastTracking), yes(isAddOn(c)), yes(c.reconciled), yes(c.growth), c.notes, c.salesforceNumber]),
   ].map((row) => row.map(cell).join(',')).join('\r\n')
 }

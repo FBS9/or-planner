@@ -31,9 +31,11 @@ export function demoPlanner(): Planner {
         const slot = (used[surgeon] = (used[surgeon] ?? -1) + 1)
         const past = date < today
         const fastTracking = past ? next(10) < 8 : next(10) < 6
+        const reconciled = past && !(week >= -1 && next(5) === 0)
         cases.push({
           id: `demo-${date}-${i}`, date, facility, surgeon, procedure: procedures[next(procedures.length)], time: next(12) ? times[slot % 4] : '',
-          fastTracking, reconciled: past && !(week >= -1 && next(5) === 0), growth: isGrowthSurgeon(planner, surgeon), notes: next(9) ? '' : 'Bring the long instruments',
+          fastTracking, reconciled, growth: isGrowthSurgeon(planner, surgeon), notes: next(9) ? '' : 'Bring the long instruments',
+          ...(reconciled && !fastTracking ? { salesforceImportedAt: date, salesforceStatus: 'Completed' } : {}),
         })
       }
     }

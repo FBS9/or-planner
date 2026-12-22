@@ -3,6 +3,7 @@ import { applyImport, planImport, rowId, type Fix, type Shot } from '../src/lib/
 import { assign } from '../src/lib/match/assign'
 import { facilityScore, matchFacility, matchSurgeon, surgeonScore } from '../src/lib/match/names'
 import { procedureScore } from '../src/lib/match/procedures'
+import { isAddOn } from '../src/lib/stats'
 import type { Planner } from '../src/lib/types'
 import { LAKE, NORTH, TODAY, auto, history, kase, planner, row, schedule } from './helpers'
 
@@ -112,6 +113,24 @@ describe('completed cases', () => {
   it('adds a case that was never fast tracked', () => {
     const after = run(planner(), [history([row({ scheduled: '' })])])
     expect(Object.values(after.cases)).toMatchObject([{ fastTracking: false, reconciled: true, growth: true, facility: NORTH, date: '2026-03-16' }])
+  })
+  describe('add ons', () => {
+    const marks = (p: Planner) => Object.values(p.cases).map(isAddOn)
+    it('marks finished cases with no matching fast track', () => {
+      expect(marks(run(planner(), [history([row({ scheduled: '' })])]))).toEqual([true])
+      expect(marks(run(planner(), [auto([row()])]))).toEqual([true])
+      expect(marks(run(planner(kase({ fastTracking: false })), [history([row({ scheduled: '' })])]))).toEqual([true])
+    })
+    it('does not mark matched fast tracks, or cases scheduled in Salesforce', () => {
+      expect(marks(run(planner(kase()), [history([row()])]))).toEqual([false])
+      expect(marks(run(planner(kase()), [auto([row()])]))).toEqual([false])
+      expect(marks(run(planner(), [schedule([row()])]))).toEqual([false])
+    })
+    it('does not mark cases typed in by hand, and clears once fast tracked', () => {
+      expect(isAddOn(kase({ fastTracking: false, reconciled: true }))).toBe(false)
+      const [added] = Object.values(run(planner(), [history([row({ scheduled: '' })])]).cases)
+      expect(isAddOn({ ...added, fastTracking: true })).toBe(false)
+    })
   })
   it('asks before adding a scheduled and completed case the planner never had', () => {
     expect(one(planner(), history([row()]))).toMatchObject({ state: 'check', action: 'add', fastTracking: true, reconciled: true })

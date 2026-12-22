@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { useState } from 'react'
 import { addDays, formatDay, formatShort, fromKey, toKey, todayKey, weekOf } from '../lib/dates'
 import { download } from '../lib/share'
-import { casesBetween, countBy, toCsv } from '../lib/stats'
+import { casesBetween, countBy, isAddOn, toCsv } from '../lib/stats'
 import { byTime } from '../lib/time'
 import type { Case } from '../lib/types'
 import { usePlanner } from '../state/store'
@@ -36,11 +36,13 @@ export function Numbers() {
   const cases = casesBetween(planner, from, to, facility)
   const fast = cases.filter((c) => c.fastTracking)
   const done = cases.filter((c) => c.reconciled)
+  const addOns = cases.filter(isAddOn)
   const growth = cases.filter((c) => c.growth)
   const tiles: [string, Case[], string][] = [
     ['Cases', cases, ''],
     ['Fast tracked', fast, percent(fast.length, cases.length) && `${percent(fast.length, cases.length)} of cases`],
     ['Reconciled', done, percent(done.length, cases.length) && `${percent(done.length, cases.length)} of cases`],
+    ['Add ons', addOns, percent(addOns.length, cases.length) && `${percent(addOns.length, cases.length)} of cases`],
     ['Growth', growth, percent(growth.length, cases.length) && `${percent(growth.length, cases.length)} of cases`],
     ['Growth, reconciled', growth.filter((c) => c.reconciled), percent(growth.filter((c) => c.reconciled).length, growth.length) && `${percent(growth.filter((c) => c.reconciled).length, growth.length)} of growth`],
   ]

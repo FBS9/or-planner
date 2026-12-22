@@ -105,7 +105,7 @@ function ShotRow({ upload: u }: { upload: Upload }) {
         {shot && shot.kind !== 'unknown' && <span className="quiet">{shot.rows.length === 1 ? '1 row' : `${shot.rows.length} rows`}{shot.accountName && ` from ${shot.accountName}`}</span>}
         {shot?.kind === 'unknown' && <span className="problem">This does not look like one of the three Salesforce lists.</span>}
         {short && <span className="problem"><TriangleAlert />{shot.visibleRowCount} rows are visible but {shot.rows.length} were read. Compare them, or try again.</span>}
-        {shot?.kind === 'history' && !shot.scheduledColumnVisible && <span className="quiet">The Scheduled Start Date column is not in the picture, so new cases are added as not fast tracked.</span>}
+        {shot?.kind === 'history' && !shot.scheduledColumnVisible && <span className="quiet">The Scheduled Start Date column is not in the picture, so new cases are marked as add ons.</span>}
         {shot?.kind === 'history' && names.length > 1 && (!shot.accountName || shot.facility || !names.includes(shot.accountName)) && (
           <select className="filter" aria-label="Hospital for this screenshot" value={shot.facility ?? ''} onChange={(e) => patchShot(u.id, { facility: e.target.value || undefined })}>
             <option value="">{shot.accountName ? `Match “${shot.accountName}” for me` : 'Work out the hospital from the surgeons'}</option>
@@ -147,14 +147,17 @@ function FromPlanner({ item: c, differences = [], pair }: { item: Case; differen
   )
 }
 
+/** Finished or under way in Salesforce, with no fast track behind it. */
+const addsOn = (item: Item) => (item.action === 'add' || item.action === 'reconcile') && item.shot.kind !== 'scheduled' && !item.fastTracking && !item.match?.case.fastTracking
+
 function Pair({ item }: { item: Item }) {
   const [open, setOpen] = useState(false)
   if (open) return <Question item={item} onClose={() => setOpen(false)} />
   return (
     <li className={`pair ${item.state === 'skip' ? 'skip' : item.action}`}>
       <FromSalesforce item={item} />
-      <div className="pair-link"><b>{LABELS[item.action]}</b><small>{item.reason}</small></div>
-      {item.match ? <FromPlanner item={item.match.case} differences={item.match.differences} pair /> : <div className="side none">{item.state === 'skip' ? '' : <>New case{item.fastTracking && ', fast tracked'}{item.reconciled && ', reconciled'}</>}</div>}
+      <div className="pair-link"><b>{item.action === 'add' && addsOn(item) ? 'Add on' : LABELS[item.action]}</b><small>{item.reason}</small></div>
+      {item.match ? <FromPlanner item={item.match.case} differences={item.match.differences} pair /> : <div className="side none">{item.state === 'skip' ? '' : <>New case{item.fastTracking && ', fast tracked'}{addsOn(item) && ', add on'}{item.reconciled && ', reconciled'}</>}</div>}
       <button type="button" className="button small" onClick={() => setOpen(true)}>Change</button>
     </li>
   )
@@ -219,7 +222,7 @@ function Question({ item, onClose }: { item: Item; onClose?: () => void }) {
 
       <div className="question-actions">
         <button type="button" className={`button${!options.length && canAdd ? ' primary' : ''}`} disabled={!canAdd} onClick={() => decide({ action: 'add', caseId: undefined })}>
-          {options.length ? 'Different case, add it' : `Add${item.fastTracking ? ' as fast tracked' : ''}${item.reconciled ? `${item.fastTracking ? ' and' : ' as'} reconciled` : ''}`}
+          {options.length ? 'Different case, add it' : `Add${item.fastTracking ? ' as fast tracked' : item.shot.kind !== 'scheduled' ? ' as an add on' : ''}${item.reconciled ? ' and reconciled' : ''}`}
         </button>
         <button type="button" className="button" onClick={() => decide({ action: 'skip', caseId: undefined })}>Skip</button>
         <button type="button" className="button quiet-button" onClick={() => setEditing(!editing)}>{editing ? 'Hide details' : 'Fix details'}</button>

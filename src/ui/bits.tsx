@@ -1,7 +1,7 @@
 import { Check, Zap } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { facilityNames, patchCase } from '../lib/planner'
-import { stateOf, STATE_NAMES } from '../lib/stats'
+import { isAddOn, stateOf, STATE_NAMES } from '../lib/stats'
 import { todayKey } from '../lib/dates'
 import type { Case } from '../lib/types'
 import { showToast, update, usePlanner } from '../state/store'
@@ -62,6 +62,7 @@ export function CaseRow({ item, showDate, showFacility }: { item: Case; showDate
         <span className="case-text">
           <strong>{item.surgeon || 'No surgeon'}</strong>
           <span>{item.procedure || 'No procedure'}</span>
+          {isAddOn(item) && <span className="add-on">Add on</span>}
           {showFacility && <span className="quiet">{item.facility}</span>}
           {item.notes && <span className="note">{item.notes}</span>}
         </span>

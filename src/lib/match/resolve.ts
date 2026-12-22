@@ -398,7 +398,7 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
         }
         if (completed && reading.date > today) return settle('check', intent, 'Marked completed, but the date is in the future.')
         if (reading.status === 'other') return settle('check', intent, `Salesforce status is “${row.status}”.`)
-        const reasons = { reconcile: item.fastTracking ? 'Matches your fast-tracked case.' : 'Matches a case in your planner that was not fast tracked.', fastTrack: 'Matches a case you already planned.', cancel: 'Cancelled in Salesforce.', add: '', skip: '' }
+        const reasons = { reconcile: item.fastTracking ? 'Matches your fast-tracked case.' : 'Matches a case you planned but did not fast track, so it is an add on.', fastTrack: 'Matches a case you already planned.', cancel: 'Cancelled in Salesforce.', add: '', skip: '' }
         return settle(intent === 'cancel' ? 'check' : 'ready', intent, reasons[intent])
       }
 
@@ -419,10 +419,10 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
     }
     if (reading.status === 'cancelled') return settle('skip', 'skip', 'Cancelled in Salesforce and not in your planner.')
     if (reading.status === '' || reading.status === 'other') return settle('check', 'add', row.status ? `Salesforce status is “${row.status}”.` : 'No status is shown.')
-    if (shot.kind === 'auto' && reading.date <= today) return settle('ready', 'add', 'No fast-tracked case fits, so it is added as reconciled only.')
+    if (shot.kind === 'auto' && reading.date <= today) return settle('ready', 'add', 'No matching fast track.')
     if (completed && reading.date > today) return settle('check', 'add', 'Marked completed, but the date is in the future.')
     if (reading.scheduled) return settle('check', 'add', 'Fast tracked in Salesforce, but not in your planner.')
-    return settle('ready', 'add', completed ? 'Not in your planner. It was done without being fast tracked.' : 'Not in your planner yet.')
+    return settle('ready', 'add', 'No matching fast track.')
   })
 
 }

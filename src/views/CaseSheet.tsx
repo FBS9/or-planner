@@ -2,6 +2,7 @@ import { CalendarPlus, CircleSlash, Minus, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { formatDay } from '../lib/dates'
 import { cancelCases, copyToNextWeek, deleteCases, facilityNames, isGrowthSurgeon, newId, procedureSuggestions, putCases, putSurgeon, surgeonKey, surgeonsAt } from '../lib/planner'
+import { isAddOn } from '../lib/stats'
 import { tidyTime } from '../lib/time'
 import type { Case } from '../lib/types'
 import { showToast, update, usePlanner } from '../state/store'
@@ -81,7 +82,7 @@ export function CaseSheet({ item, isNew, onClose }: { item: Case; isNew: boolean
         <Combobox label="Surgeon" value={draft.surgeon} options={surgeonOptions} onChange={(name) => pickSurgeon(name)} onPick={(o) => pickSurgeon(o.value, o.key?.split('\u0001')[0])} />
         <Combobox label="Procedure" value={draft.procedure} options={procedureSuggestions(planner, draft.facility, draft.surgeon).map((value) => ({ value }))} onChange={(procedure) => patch({ procedure })} />
         <div className="toggles">
-          <Toggle label="Fast tracked" hint="Scheduled in Salesforce" checked={draft.fastTracking} onChange={(fastTracking) => patch({ fastTracking })} />
+          <Toggle label="Fast tracked" hint={isAddOn(draft) ? 'Add on. Salesforce had this case with no matching fast track.' : 'Scheduled in Salesforce'} checked={draft.fastTracking} onChange={(fastTracking) => patch({ fastTracking })} />
           <Toggle label="Reconciled" hint="Completed in Salesforce" checked={draft.reconciled} onChange={(reconciled) => patch({ reconciled })} />
           <Toggle label="Growth" checked={draft.growth} onChange={(growth) => patch({ growth })} />
         </div>
