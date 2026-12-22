@@ -1,7 +1,7 @@
 import { createContext, use } from 'react'
 import type { Case } from '../lib/types'
 
-export type View = 'week' | 'reconcile' | 'import' | 'numbers' | 'setup'
+export type View = 'week' | 'reconcile' | 'numbers' | 'setup'
 
 export interface AppContext {
   /** Hospital filter for the whole app. Empty means every hospital. */

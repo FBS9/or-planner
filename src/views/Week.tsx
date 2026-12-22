@@ -53,7 +53,7 @@ export function Week() {
       {wide ? (
         <div className="board" style={{ gridTemplateColumns: byDay.map((d) => (d.cases.length || ![0, 6].includes(fromKey(d.day).getDay()) ? 'minmax(0, 1fr)' : 'minmax(0, .45fr)')).join(' ') }}>
           {byDay.map(({ day, cases }) => (
-            <section key={day} className={`column${day === today ? ' today' : ''}`} aria-label={formatLong(day)}>
+            <section key={day} className={`column${day === today ? ' today' : ''}${!cases.length && [0, 6].includes(fromKey(day).getDay()) ? ' slim' : ''}`} aria-label={formatLong(day)}>
               <header>
                 <h2>{weekdayName(day).slice(0, 3)} <b>{fromKey(day).getDate()}</b></h2>
                 <span className="pips" aria-label={describeDay(cases)}>{cases.map((c) => <Pip key={c.id} item={c} />)}</span>
@@ -85,7 +85,7 @@ export function Week() {
       )}
 
       {!Object.keys(planner.cases).length ? (
-        <Empty title="Your planner is empty"><p>Add a case, or bring your cases in from Salesforce screenshots on the Import tab. Sign in under Setup to open the planner you already have.</p></Empty>
+        <Empty title="Your planner is empty"><p>Add a case, or bring your cases in from Salesforce screenshots on the Reconcile tab. Sign in under Setup to open the planner you already have.</p></Empty>
       ) : wide && !total ? <Empty title="No cases this week" /> : null}
     </div>
   )

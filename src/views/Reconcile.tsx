@@ -1,4 +1,4 @@
-import { Check, ImageUp, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { formatDay, todayKey } from '../lib/dates'
 import { cancelCases, patchCase, restoreCancelled, without } from '../lib/planner'
@@ -6,10 +6,11 @@ import { countBy, overdueAt } from '../lib/stats'
 import { update, usePlanner } from '../state/store'
 import { useApp } from '../ui/app-context'
 import { Empty, FacilityFilter } from '../ui/bits'
+import { Import } from './Import'
 
 export function Reconcile() {
   const planner = usePlanner()
-  const { facility, go, openCase } = useApp()
+  const { facility, openCase } = useApp()
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const waiting = overdueAt(planner, facility)
   const chosen = waiting.filter((c) => picked.has(c.id))
@@ -27,12 +28,13 @@ export function Reconcile() {
     <div className="page">
       <header className="bar">
         <h1>Reconcile</h1>
-        <div className="bar-end"><FacilityFilter /><button type="button" className="button" onClick={() => go('import')}><ImageUp />Import screenshots</button></div>
+        <div className="bar-end"><FacilityFilter /></div>
       </header>
+      <Import />
 
       <section>
         <h2 className="section-title">Fast tracked, waiting on Salesforce <span className="count">{waiting.length}</span></h2>
-        {waiting.length ? <p className="lead">These dates have passed, and Salesforce has not confirmed the cases. Import a Procedures or Auto Reconciled screenshot to close most of them at once.</p>
+        {waiting.length ? <p className="lead">These days have passed without Salesforce confirming the cases. A Procedures or Auto Reconciled screenshot closes most of them at once.</p>
           : <Empty title="All caught up"><p>Every fast-tracked case from before today is reconciled.{today ? ` ${count(today)} from today will show up here tomorrow if still open.` : ''}</p></Empty>}
         {countBy(waiting, (c) => c.date).sort((a, b) => b.name.localeCompare(a.name)).map(({ name: date, cases }) => {
           const ids = cases.map((c) => c.id)
@@ -65,7 +67,7 @@ export function Reconcile() {
       <section>
         <h2 className="section-title">Cancelled F/U <span className="count">{cancelled.length}</span></h2>
         {!cancelled.length && <p className="lead">Cases that did not happen go here, so you can follow up with the surgeon.</p>}
-        <ul className="group">{cancelled.map((c) => (
+        {cancelled.length > 0 && <ul className="group">{cancelled.map((c) => (
           <li key={c.cancelledFuId} className="case cancelled">
             <div className="case-main">
               <span className="case-time">{formatDay(c.originalDateKey || c.date)}</span>
@@ -74,7 +76,7 @@ export function Reconcile() {
             <button type="button" className="icon-button" aria-label={`Put ${c.surgeon} back on the planner`} title="Put back on the planner" onClick={() => update((p) => restoreCancelled(p, c.cancelledFuId), 'Back on the planner')}><RotateCcw /></button>
             <button type="button" className="icon-button" aria-label={`Remove ${c.surgeon} from this list`} title="Followed up, remove" onClick={() => update((p) => ({ ...p, cancelled: without(p.cancelled, c.cancelledFuId) }), 'Removed from Cancelled F/U')}><Trash2 /></button>
           </li>
-        ))}</ul>
+        ))}</ul>}
       </section>
     </div>
   )

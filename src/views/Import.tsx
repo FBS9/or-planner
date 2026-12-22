@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ImageUp, LoaderCircle, RotateCcw, TriangleAlert, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { formatDay } from '../lib/dates'
 import type { Evidence, Item, ShotKind } from '../lib/match/resolve'
 import { cancelCases, facilityNames, surgeonsAt } from '../lib/planner'
@@ -23,15 +23,6 @@ export function Import() {
   const plan = useMemo(() => currentPlan(planner, state), [planner, state])
   const signedIn = sync.email !== ''
 
-  useEffect(() => {
-    const paste = (event: ClipboardEvent) => {
-      const files = [...(event.clipboardData?.files ?? [])]
-      if (files.length && signedIn) { event.preventDefault(); addFiles(files) }
-    }
-    addEventListener('paste', paste)
-    return () => removeEventListener('paste', paste)
-  }, [signedIn])
-
   const check = plan.items.filter((i) => i.state === 'check')
   const ready = plan.items.filter((i) => i.state === 'ready')
   const skipped = plan.items.filter((i) => i.state === 'skip')
@@ -42,26 +33,22 @@ export function Import() {
   const sameQuestion = Object.entries(Object.groupBy(check.filter((i) => i.action === 'add' && !i.match && i.reading.date && i.reading.facility.name), (i) => i.reason)).filter(([, list]) => list!.length > 2) as [string, Item[]][]
 
   return (
-    <div className="page import">
-      <header className="bar">
-        <h1>Import from Salesforce</h1>
-        {state.uploads.length > 0 && <div className="bar-end"><button type="button" className="button" onClick={clearImport}>Clear all</button></div>}
-      </header>
-
+    <section className="import">
       {!signedIn && !isDemo ? (
         <div className="notice"><p>Sign in to read screenshots. It uses the same account as cloud sync.</p><button type="button" className="button primary" onClick={() => go('setup')}>Go to sign in</button></div>
       ) : (
         <button type="button" className={`drop${over ? ' over' : ''}${state.uploads.length ? ' compact' : ''}`}
           onClick={() => (isDemo ? addDemoShots() : picker.current?.click())}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
-          onDrop={(e) => { e.preventDefault(); setOver(false); if (!isDemo) addFiles(e.dataTransfer.files) }}>
+          onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); if (!isDemo) addFiles(e.dataTransfer.files) }}>
           <ImageUp />
           <strong>{isDemo ? 'Load sample screenshots' : 'Choose, drop or paste screenshots'}</strong>
-          {!state.uploads.length && <span>Scheduled Procedures, Procedures, or Auto Reconciled Cases. Add as many as you like, overlapping ones too.</span>}
+          {!state.uploads.length && <span>Scheduled Procedures, Procedures or Auto Reconciled Cases. Finished cases are paired with the ones you fast tracked.</span>}
         </button>
       )}
       <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files!); e.target.value = '' }} />
 
+      {state.uploads.length > 0 && <div className="shots-head"><h2>{state.uploads.length === 1 ? '1 screenshot' : `${state.uploads.length} screenshots`}</h2><button type="button" className="button small" onClick={clearImport}>Clear</button></div>}
       {state.uploads.length > 0 && <ul className="shots">{state.uploads.map((u) => <ShotRow key={u.id} upload={u} />)}</ul>}
 
       {check.length > 0 && (
@@ -96,8 +83,10 @@ export function Import() {
           <button type="button" className="button primary" disabled={busy} onClick={applyReady}>{busy ? 'Still reading' : `Apply ${ready.length}`}</button>
         </div>
       )}
-      {!busy && state.uploads.some((u) => u.shot) && !ready.length && !check.length && <p className="all-done"><Check />Your planner matches these screenshots.</p>}
-    </div>
+      {!busy && state.uploads.some((u) => u.shot && u.shot.kind !== 'unknown') && !ready.length && !check.length && (
+        <div className="notice good"><Check /><p>Your planner matches these screenshots.</p><button type="button" className="button" onClick={clearImport}>Done</button></div>
+      )}
+    </section>
   )
 }
 
@@ -146,10 +135,10 @@ function FromSalesforce({ item }: { item: Item }) {
   )
 }
 
-function FromPlanner({ item: c, differences = [] }: { item: Case; differences?: Evidence['differences'] }) {
+function FromPlanner({ item: c, differences = [], pair }: { item: Case; differences?: Evidence['differences']; pair?: boolean }) {
   const show = (field: Evidence['differences'][number], value: string) => (differences.includes(field) ? <mark>{value}</mark> : value)
   return (
-    <div className="side">
+    <div className={`side${pair && !differences.length ? ' same' : ''}`}>
       <span className="side-when">{show('date', formatDay(c.date))} {show('time', c.time || 'no time')}</span>
       <strong>{show('surgeon', c.surgeon || 'No surgeon')}</strong>
       <span>{show('procedure', c.procedure || 'No procedure')}</span>
@@ -165,7 +154,7 @@ function Pair({ item }: { item: Item }) {
     <li className={`pair ${item.state === 'skip' ? 'skip' : item.action}`}>
       <FromSalesforce item={item} />
       <div className="pair-link"><b>{LABELS[item.action]}</b><small>{item.reason}</small></div>
-      {item.match ? <FromPlanner item={item.match.case} differences={item.match.differences} /> : <div className="side none">{item.state === 'skip' ? '' : <>New case{item.fastTracking && ', fast tracked'}{item.reconciled && ', reconciled'}</>}</div>}
+      {item.match ? <FromPlanner item={item.match.case} differences={item.match.differences} pair /> : <div className="side none">{item.state === 'skip' ? '' : <>New case{item.fastTracking && ', fast tracked'}{item.reconciled && ', reconciled'}</>}</div>}
       <button type="button" className="button small" onClick={() => setOpen(true)}>Change</button>
     </li>
   )

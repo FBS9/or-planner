@@ -1,46 +1,46 @@
-# OR Planner PWA with Supabase Cloud Sync
+# OR Planner
 
-This is the installable PWA version of your OR Planner.
+A planner for robotic cases. Plan the week, fast track cases, then reconcile them against Salesforce from screenshots.
 
-## Supabase is already configured in `.env`
+## How a case moves
 
-```env
-VITE_SUPABASE_URL=https://acwqjmhhycbcchlepnd.supabase.co
-VITE_SUPABASE_ANON_KEY=sb_publishable_M0tD1i1IcIp5m0lmMlc4Fw_0t4vbv4j
-```
+1. **Planned.** Added by hand under Week, with a date, hospital, surgeon, procedure and time.
+2. **Fast tracked.** Scheduled in Salesforce. Tap the bolt, or import a *Scheduled Procedures* screenshot.
+3. **Reconciled.** It happened. Import a *Procedures* or *Auto Reconciled Cases* screenshot, or tap the check.
+4. **Cancelled F/U.** It was fast tracked and did not happen, so it needs a follow-up.
 
-This uses the publishable key only. Do not add your Supabase secret key to this project.
+## Screenshots
 
-## Local test
+The AI only copies the rows it sees, and marks what is hard to read. It decides nothing about your cases. The rules in `src/lib/match/` compare the rows with the planner:
 
-```bash
+- One clear match is ready to apply. Anything uncertain becomes a question, and is never applied on its own.
+- The same case on two screens, or in a screenshot imported twice, counts once.
+- Fast-tracked cases missing from a list that covers their hospital and dates are pointed out.
+- When you correct a name, it is remembered for next time.
+
+Everything applied can be undone.
+
+## Running it
+
+```sh
 npm install
+cp .env.example .env.local   # fill in the values
 npm run dev
+npm test
+npm run build
 ```
 
-Open the local URL Vite gives you.
+Add `?demo` to the address to try it with invented cases. The demo never touches saved data.
 
-## Deploy to Vercel
+`npm run dev` serves the app without the screenshot reader, which is a Vercel function in `api/`.
 
-1. Go to Vercel.
-2. Create a new project.
-3. Upload/import this project.
-4. Add these environment variables in Vercel Project Settings > Environment Variables:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-5. Deploy.
+## Where things are
 
-## Add to iPhone/iPad Home Screen
+| Folder | What it holds |
+| --- | --- |
+| `src/lib` | Cases, dates, merging and matching. No screens, fully tested. |
+| `src/state` | What is saved on the device, cloud sync, and the import in progress |
+| `src/views` | The four screens and the case form |
+| `api` | The screenshot reader |
 
-1. Open your deployed app link in Safari.
-2. Tap Share.
-3. Tap Add to Home Screen.
-4. Name it OR Planner.
-
-## Cloud Sync workflow
-
-- Create Account or Sign In from the Cloud Sync card.
-- On the device with your newest data, tap Save to Cloud.
-- On another device, sign in and tap Pull from Cloud.
-
-Manual save/pull is intentional so one device does not accidentally overwrite another device.
+The planner is saved on the device and works offline. Signed in, it is also kept in the Supabase table `or_planner_sync` (see `supabase_schema.sql`). Changes made on two devices are merged case by case.
