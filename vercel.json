@@ -1,6 +1,1 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "api/extract-salesforce-cases.ts": { "maxDuration": 120 }
-  }
-}
+{ "functions": { "api/model-test.ts": { "maxDuration": 300 } } }
