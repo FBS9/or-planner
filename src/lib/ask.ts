@@ -3,7 +3,7 @@ import { todayKey } from './dates'
 import type { Case, Planner } from './types'
 
 /** One count behind an answer, so the person can open it and check. */
-export interface Lookup { label: string; cases: Case[] }
+export interface Lookup { label: string; cases: Case[]; by?: Group; ahead?: boolean }
 export interface Call { call_id: string; name: string; arguments: string }
 export type Item = Record<string, unknown>
 export interface Reply { text: string; calls: Call[]; items: Item[] }
@@ -29,7 +29,7 @@ export function runCall(planner: Planner, call: Call, today = todayKey()): { out
         add_ons_per_10_fast_tracks: o.addOnsPerTenFastTracks, percent_of_fast_tracks_that_happen: o.percentFastTracksDone,
         coming_weeks: o.ahead.map((w) => ({ from: w.start, to: w.end, fast_tracked_so_far: w.fastTracked, add_ons_so_far: w.addOns, expected_total: w.expectedTotal ?? 'unknown until cases are fast tracked' })),
       }),
-      lookup: { label: ['Usual week', where.surgeon, where.hospital, o.weeks.length ? spanName(o.weeks[0].start, o.weeks.at(-1)!.end, today) : 'no full weeks yet'].filter(Boolean).join(', '), cases: used },
+      lookup: { label: ['Usual week', where.surgeon, where.hospital, o.weeks.length ? spanName(o.weeks[0].start, o.weeks.at(-1)!.end, today) : 'no full weeks yet'].filter(Boolean).join(', '), cases: used, ahead: true },
     }
   }
   if (call.name !== 'count_cases') return { output: '{"error":"There is no such tool."}', lookup: null }
@@ -41,7 +41,7 @@ export function runCall(planner: Planner, call: Call, today = todayKey()): { out
     group_by: list(args?.group_by).filter((g): g is Group => GROUPS.includes(g as Group)), list_cases: args?.list_cases === true,
   }
   const { cases, result } = runQuery(planner, query, today)
-  return { output: JSON.stringify(result), lookup: result.error ? null : { label: describeQuery(query), cases } }
+  return { output: JSON.stringify(result), lookup: result.error ? null : { label: describeQuery(query), cases, by: query.group_by?.[0] } }
 }
 
 const ROUNDS = 6

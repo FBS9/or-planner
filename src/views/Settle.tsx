@@ -8,7 +8,7 @@ import { useApp } from '../ui/app-context'
 import { Empty, FacilityFilter } from '../ui/bits'
 import { Import } from './Import'
 
-export function Reconcile() {
+export function Settle() {
   const planner = usePlanner()
   const { facility, openCase } = useApp()
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -27,7 +27,7 @@ export function Reconcile() {
   return (
     <div className="page">
       <header className="bar">
-        <h1>Reconcile</h1>
+        <h1>Settle up</h1>
         <div className="bar-end"><FacilityFilter /></div>
       </header>
       <Import />

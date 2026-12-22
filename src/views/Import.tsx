@@ -4,7 +4,7 @@ import { formatDay } from '../lib/dates'
 import type { Evidence, Item, ShotKind } from '../lib/match/resolve'
 import { cancelCases, facilityNames, surgeonsAt } from '../lib/planner'
 import type { Case } from '../lib/types'
-import { addDemoShots, addFiles, applyReady, clearImport, currentPlan, decideAll, patchFix, patchShot, removeUpload, retry, setFix, useImport, type Upload } from '../state/import'
+import { addDemoShots, addsOn, addFiles, applyReady, clearImport, currentPlan, decideAll, patchFix, patchShot, removeUpload, retry, retryFailed, setFix, useImport, type Upload } from '../state/import'
 import { isDemo, update, usePlanner } from '../state/store'
 import { useSync } from '../state/sync'
 import { useApp } from '../ui/app-context'
@@ -48,7 +48,7 @@ export function Import() {
       )}
       <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files!); e.target.value = '' }} />
 
-      {state.uploads.length > 0 && <div className="shots-head"><h2>{state.uploads.length === 1 ? '1 screenshot' : `${state.uploads.length} screenshots`}</h2><button type="button" className="button small" onClick={clearImport}>Clear</button></div>}
+      {state.uploads.length > 0 && <div className="shots-head"><h2>{state.uploads.length === 1 ? '1 screenshot' : `${state.uploads.length} screenshots`}</h2><div className="row">{state.uploads.filter((u) => u.status === 'failed').length > 1 && <button type="button" className="button small" onClick={retryFailed}>Read the failed ones again</button>}<button type="button" className="button small" onClick={clearImport}>Clear</button></div></div>}
       {state.uploads.length > 0 && <ul className="shots">{state.uploads.map((u) => <ShotRow key={u.id} upload={u} />)}</ul>}
 
       {check.length > 0 && (
@@ -81,7 +81,7 @@ export function Import() {
       {ready.length > 0 && (
         <div className="action-bar">
           <p className="grow"><strong>{summary}</strong>{check.length > 0 && <small>{check.length === 1 ? '1 still needs' : `${check.length} still need`} your answer. You can apply these first.</small>}</p>
-          <button type="button" className="button primary" disabled={busy} onClick={applyReady}>{busy ? 'Still reading' : `Apply ${ready.length}`}</button>
+          <button type="button" className="button primary" disabled={busy} onClick={() => applyReady()}>{busy ? 'Still reading' : `Apply ${ready.length}`}</button>
         </div>
       )}
       {!busy && state.uploads.some((u) => u.shot && u.shot.kind !== 'unknown') && !ready.length && !check.length && (
@@ -147,9 +147,6 @@ function FromPlanner({ item: c, differences = [], pair }: { item: Case; differen
     </div>
   )
 }
-
-/** Finished or under way in Salesforce, with no fast track behind it. */
-const addsOn = (item: Item) => (item.action === 'add' || item.action === 'reconcile') && item.shot.kind !== 'scheduled' && !item.fastTracking && !item.match?.case.fastTracking
 
 const PairHeads = () => <li className="pair-heads" aria-hidden><span>In Salesforce</span><span>What Apply does</span><span>In your planner now</span></li>
 

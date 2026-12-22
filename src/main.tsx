@@ -1,4 +1,5 @@
-import '@fontsource-variable/atkinson-hyperlegible-next'
+import '@fontsource-variable/funnel-display'
+import '@fontsource-variable/funnel-sans'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'

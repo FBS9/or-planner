@@ -48,15 +48,28 @@ export function flagOddDates(rows: RowText[]): RowText[] {
   })
 }
 
-export async function readScreenshot(id: string, name: string, file: Blob, signal?: AbortSignal): Promise<Shot & { model: string }> {
+class TryAgain extends Error {}
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A long batch meets the odd busy moment or dropped signal, so those are tried again before asking the person. */
+export async function readScreenshot(id: string, name: string, file: Blob, signal?: AbortSignal) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await readOnce(id, name, file, signal) } catch (error) {
+      if (!(error instanceof TryAgain) || attempt === 3) throw error
+      await pause(1500 * 2 ** attempt + Math.random() * 800)
+    }
+  }
+}
+
+async function readOnce(id: string, name: string, file: Blob, signal?: AbortSignal): Promise<Shot & { model: string }> {
   const image = await prepare(file)
   const response = await fetch('/api/extract-salesforce-cases', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await accessToken()}` },
     body: JSON.stringify({ imageBase64: await toBase64(image), mimeType: image.type }),
     signal,
-  }).catch((error) => { throw error?.name === 'AbortError' ? error : new Error('No connection. Try again when you are online.') })
+  }).catch((error) => { throw error?.name === 'AbortError' ? error : new TryAgain('No connection. Try again when you are online.') })
   const body = await response.json().catch(() => null)
-  if (!response.ok || !body) throw new Error(body?.error ?? 'The screenshot could not be read. Try again.')
+  if (!response.ok || !body) throw new ([429, 500, 502, 503, 504].includes(response.status) ? TryAgain : Error)(body?.error ?? 'The screenshot could not be read. Try again.')
   return { id, name, kind: body.kind, accountName: body.accountName, scheduledColumnVisible: body.scheduledColumnVisible, visibleRowCount: body.visibleRowCount, rows: flagOddDates(body.rows), model: body.model }
 }

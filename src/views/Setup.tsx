@@ -1,9 +1,10 @@
-import { Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { Download, Pencil, Plus, Table2, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { todayKey } from '../lib/dates'
 import { merge3 } from '../lib/merge'
 import { addFacility, addProcedure, editSurgeon, facilityNames, fromSnapshot, hideProcedure, isGrowthSurgeon, isSnapshot, procedureRoster, putSurgeon, removeFacility, removeSurgeon, renameFacility, renameProcedure, setGrowthSurgeon, surgeonsAt, toSnapshot, type ProcedureEntry } from '../lib/planner'
 import { download } from '../lib/share'
+import { toCsv } from '../lib/stats'
 import type { Surgeon } from '../lib/types'
 import { getPlanner, getTheme, isDemo, keepRestorePoint, restorePoints, setPlanner, setTheme, showToast, update, usePlanner, type Theme } from '../state/store'
 import { signIn, signOut, syncNow, useSync } from '../state/sync'
@@ -202,6 +203,7 @@ function Backups() {
       <div className="row">
         <button type="button" className="button" onClick={() => download(`or-planner-backup-${todayKey()}.json`, new Blob([JSON.stringify(toSnapshot(getPlanner()), null, 1)], { type: 'application/json' }))}><Download />Download a backup</button>
         <button type="button" className="button" onClick={() => picker.current?.click()}><Upload />Open a backup</button>
+        <button type="button" className="button" onClick={() => download(`or-planner-${todayKey()}.csv`, new Blob(['\ufeff', toCsv(getPlanner())], { type: 'text/csv' }))}><Table2 />Spreadsheet of every case</button>
         <input ref={picker} type="file" accept="application/json,.json" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) void open(file); e.target.value = '' }} />
       </div>
       {points.length > 0 && (

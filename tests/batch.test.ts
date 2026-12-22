@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { addDays, weekdayName } from '../src/lib/dates'
 import { applyImport, planImport, type RowText, type Shot } from '../src/lib/match/resolve'
-import { coverage, outlook, tally } from '../src/lib/query'
+import { coverage, outlook } from '../src/lib/query'
 import { LAKE, NORTH, history, kase, planner, row } from './helpers'
 
 // Catching up after months away: every list since then, in one go.

@@ -7,8 +7,6 @@ import type { Case } from '../lib/types'
 import { showToast, update, usePlanner } from '../state/store'
 import { useApp } from './app-context'
 
-export const Pip = ({ item }: { item: Case }) => <i className={`pip ${stateOf(item)}`} aria-hidden />
-
 export function Toggle({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (on: boolean) => void; hint?: string }) {
   return (
     <label className="toggle">

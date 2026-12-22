@@ -29,11 +29,11 @@ export const useImport = () => useSyncExternalStore((run) => {
 
 const patchUpload = (id: string, patch: Partial<Upload>) => set({ uploads: state.uploads.map((u) => (u.id === id ? { ...u, ...patch } : u)) })
 
-// Two at a time keeps a stack of screenshots quick without tripping AI limits.
+// Three at a time keeps a stack of screenshots quick without tripping AI limits.
 let reading = 0
 const queue: Upload[] = []
 function next() {
-  while (reading < 2 && queue.length) {
+  while (reading < 3 && queue.length) {
     const upload = queue.shift()!
     if (!state.uploads.some((u) => u.id === upload.id)) continue
     reading += 1
@@ -62,6 +62,13 @@ export function retry(id: string) {
   queue.push(upload)
   next()
 }
+
+export const retryFailed = () => state.uploads.filter((u) => u.status === 'failed').forEach((u) => retry(u.id))
+
+// Closing the app now would lose what was read.
+addEventListener('beforeunload', (e) => {
+  if (state.uploads.some((u) => u.file && u.status !== 'failed')) e.preventDefault()
+})
 
 export function removeUpload(id: string) {
   const upload = state.uploads.find((u) => u.id === id)
@@ -92,11 +99,15 @@ export function currentPlan(planner: Planner, current: State): Plan {
   return last.plan
 }
 
+/** Finished or under way in Salesforce, with no fast track behind it. */
+export const addsOn = (item: Item) => (item.action === 'add' || item.action === 'reconcile') && item.shot.kind !== 'scheduled' && !item.fastTracking && !item.match?.case.fastTracking
+
 const count = (n: number, one: string) => `${n} ${one}`
 
-export function applyReady() {
+/** `message` replaces the counts in the notice when the screen already gives them. */
+export function applyReady(message?: string) {
   const planner = getPlanner()
-  const { items } = currentPlan(planner, state)
+  const { items, notInSalesforce } = currentPlan(planner, state)
   const ready = items.filter((i) => i.state === 'ready')
   const result = applyImport(planner, items)
   keepRestorePoint('Before a Salesforce import')
@@ -104,7 +115,9 @@ export function applyReady() {
     result.reconciled && count(result.reconciled, 'reconciled'), result.added && count(result.added, 'added'),
     result.fastTracked && count(result.fastTracked, 'updated as fast tracked'), result.cancelled && count(result.cancelled, 'moved to Cancelled F/U'),
   ].filter(Boolean).join(', ')
-  update(() => result.planner, said)
+  update(() => result.planner, message ?? said)
+  // With nothing left to answer, the pictures have done their job.
+  const done = items.every((i) => i.state !== 'check') && state.uploads.every((u) => u.status === 'done')
   // Corrections stay, but the decisions are carried out and must not run twice.
   const fixes = { ...state.fixes }
   for (const { id } of ready) {
@@ -114,6 +127,8 @@ export function applyReady() {
     else delete fixes[id]
   }
   set({ fixes })
+  if (done) clearImport()
+  return { ...result, items: ready, missing: notInSalesforce, finished: done }
 }
 
 /** Made-up rows that fit the demo planner, one list of each kind. */

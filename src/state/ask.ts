@@ -23,10 +23,16 @@ async function send(body: unknown, signal: AbortSignal): Promise<Reply> {
   return reply
 }
 
-export async function ask(question: string) {
+/** Starts a question and gives back its id, or nothing while another one is running. */
+export function ask(question: string): string | null {
   const text = question.trim().slice(0, 1000)
-  if (!text || turns.some((t) => t.busy)) return
+  if (!text || turns.some((t) => t.busy)) return null
   const id = crypto.randomUUID()
+  void run(id, text)
+  return id
+}
+
+async function run(id: string, text: string) {
   const before = turns.filter((t) => t.answer)
   set([...turns.filter((t) => !t.error), { id, question: text, answer: '', lookups: [], error: '', busy: true }])
   const { signal } = (stop = new AbortController())

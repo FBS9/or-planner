@@ -26,16 +26,16 @@ export function demoPlanner(): Planner {
     for (let day = 0; day < 5; day++) {
       const date = addDays(monday, week * 7 + day)
       const used: Record<string, number> = {}
-      for (let i = 0; i < 3 + next(4); i++) {
+      for (let i = 0; i < 7 + next(5); i++) {
         const [facility, surgeon, , procedures] = roster[next(roster.length)]
         const slot = (used[surgeon] = (used[surgeon] ?? -1) + 1)
         const past = date < today
-        const fastTracking = past ? next(10) < 8 : next(10) < 6
+        const fastTracking = past ? next(100) < 56 : next(10) < 8
         const reconciled = past && !(week >= -1 && next(5) === 0)
         cases.push({
           id: `demo-${date}-${i}`, date, facility, surgeon, procedure: procedures[next(procedures.length)], time: next(12) ? times[slot % 4] : '',
           fastTracking, reconciled, growth: isGrowthSurgeon(planner, surgeon), notes: next(9) ? '' : 'Bring the long instruments',
-          ...(reconciled && !fastTracking ? { salesforceImportedAt: date, salesforceStatus: 'Completed' } : {}),
+          ...(reconciled ? { salesforceImportedAt: addDays(today, -1), salesforceStatus: 'Completed' } : {}),
         })
       }
     }
