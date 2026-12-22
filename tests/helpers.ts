@@ -22,12 +22,16 @@ export function planner(...cases: Case[]): Planner {
 }
 
 export const row = (over: Partial<RowText> = {}): RowText => ({
-  date: '3/16/2026', time: '', hospital: '', category: 'General Surgery', procedure: 'Inguinal Hernia Repair', surgeon: 'Dana Whitfield',
+  number: '', date: '3/16/2026', time: '', hospital: '', category: 'General Surgery', procedure: 'Inguinal Hernia Repair', surgeon: 'Dana Whitfield',
   scheduled: '3/16/2026', status: 'Completed', unclear: [], ...over,
 })
 
 export const history = (rows: RowText[], over: Partial<Shot> = {}): Shot => ({
   id: `h${++n}`, name: 'history.png', kind: 'history', accountName: NORTH, scheduledColumnVisible: true, visibleRowCount: rows.length, rows, ...over,
+})
+
+export const auto = (rows: RowText[], over: Partial<Shot> = {}): Shot => ({
+  ...history(rows.map((r) => ({ ...r, scheduled: '', status: '', hospital: r.hospital || NORTH }))), id: `a${++n}`, kind: 'auto', accountName: '', scheduledColumnVisible: false, ...over,
 })
 
 export const schedule = (rows: RowText[], over: Partial<Shot> = {}): Shot => ({

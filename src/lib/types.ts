@@ -13,6 +13,10 @@ export interface Case {
   salesforceImportedAt?: string
   salesforceStatus?: string
   salesforceScheduledDate?: string
+  /** Salesforce's own procedure number, such as C12345678. Never two cases with one number. */
+  salesforceNumber?: string
+  /** When Salesforce says the case started. */
+  salesforceTime?: string
   [extra: string]: unknown
 }
 

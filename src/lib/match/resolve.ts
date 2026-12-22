@@ -3,7 +3,7 @@ import { SEP, blankCase, cancelCases, isGrowthSurgeon, procedureRoster, putCases
 import { byTime, tidyTime, toMinutes } from '../time'
 import type { Case, Planner } from '../types'
 import { assign } from './assign'
-import { aliasKey, facilityScore, matchFacility, matchSurgeon, surgeonScore, words, type NameMatch } from './names'
+import { aliasKey, editDistance, facilityScore, matchFacility, matchSurgeon, surgeonScore, words, type NameMatch } from './names'
 import { isAbdominalWallHernia, matchProcedure, procedureScore, type ProcedureMatch } from './procedures'
 
 // ---------------------------------------------------------------------------
@@ -11,10 +11,17 @@ import { isAbdominalWallHernia, matchProcedure, procedureScore, type ProcedureMa
 // about what a row means is made below, by rules that can be tested.
 // ---------------------------------------------------------------------------
 
-export type ShotKind = 'scheduled' | 'history' | 'unknown'
-export type Field = 'date' | 'time' | 'hospital' | 'surgeon' | 'procedure' | 'status' | 'scheduled'
+/**
+ * scheduled: Scheduled Procedures, what has been fast tracked.
+ * auto: Auto Reconciled Cases, finished cases from the robot, with real start times.
+ * history: the Procedures list of one hospital.
+ */
+export type ShotKind = 'scheduled' | 'auto' | 'history' | 'unknown'
+export type Field = 'number' | 'date' | 'time' | 'hospital' | 'surgeon' | 'procedure' | 'status' | 'scheduled'
 
 export interface RowText {
+  /** Procedure number. Only the auto reconciled list shows it. */
+  number: string
   date: string
   time: string
   hospital: string
@@ -55,6 +62,7 @@ export interface Fix {
 export type Action = 'add' | 'reconcile' | 'fastTrack' | 'cancel' | 'skip'
 
 export interface Reading {
+  number: string
   date: string
   time: string
   facility: NameMatch
@@ -97,7 +105,7 @@ export const rowId = (shot: Shot, index: number) => `${shot.id}:${index}`
 const statusOf = (text: string): Reading['status'] => {
   const value = text.toLowerCase().replace(/[^a-z]/g, '')
   if (!value) return ''
-  if (value.startsWith('complete') || value === 'reconciled') return 'completed'
+  if (value.startsWith('complete') || value.endsWith('reconciled')) return 'completed'
   if (value.startsWith('onsite')) return 'onsite'
   if (value.startsWith('cancel')) return 'cancelled'
   return 'other'
@@ -116,14 +124,17 @@ function read(planner: Planner, shot: Shot, row: RowText, fix: Fix, today: strin
   }
   const surgeon = fix.surgeon ? pick(fix.surgeon) : matchSurgeon(planner, facility.name in planner.facilities ? facility.name : '', row.surgeon)
   const specialty = specialtyOf(planner, facility.name, surgeon.name) || row.category.trim()
+  const number = row.number.toUpperCase().replace(/\s/g, '')
   return {
+    // A misread number is worse than none.
+    number: /^C\d{7,9}$/.test(number) && !row.unclear.includes('number') ? number : '',
     date: fix.date ?? parseDate(row.date, today),
     time: tidyTime(fix.time ?? row.time),
     facility,
     surgeon,
     procedure: fix.procedure !== undefined ? { name: fix.procedure, how: fix.procedure ? 'same' : 'missing' } : matchProcedure(planner, row.procedure, specialty, roster),
     specialty,
-    status: statusOf(row.status),
+    status: shot.kind === 'auto' ? 'completed' : statusOf(row.status),
     scheduled: Boolean(row.scheduled.trim()),
   }
 }
@@ -141,11 +152,17 @@ function shareFacility(shot: Shot, readings: Reading[]) {
 }
 
 const MAX_DAY_SHIFT = 3
+/** Entered in Salesforce when the real time is not known yet. */
+const PLACEHOLDER_TIME = 6 * 60
 
 function compare(planner: Planner, { kind, scheduledColumnVisible }: Shot, row: RowText, reading: Reading, item: Case, covered: Set<string>): Evidence | null {
   if (!reading.date || !item.date) return null
   const dayShift = daysBetween(item.date, reading.date)
   if (Math.abs(dayShift) > MAX_DAY_SHIFT) return null
+  if (reading.number && item.salesforceNumber && reading.number !== item.salesforceNumber) {
+    // Two numbers are two cases, unless one digit was misread.
+    if (editDistance(reading.number, item.salesforceNumber) > 1 || reading.time !== item.salesforceTime) return null
+  }
 
   let surgeon: number
   if (item.surgeon === reading.surgeon.name) surgeon = 1
@@ -160,9 +177,10 @@ function compare(planner: Planner, { kind, scheduledColumnVisible }: Shot, row: 
   const procedure = reading.procedure.name && item.procedure
     ? Math.max(procedureScore(reading.procedure.name, item.procedure), procedureScore(row.procedure || reading.procedure.name, item.procedure)) : 0
   const [a, b] = [toMinutes(reading.time), toMinutes(item.time)]
-  const minutesApart = a === null || b === null ? null : Math.abs(a - b)
+  const guess = kind === 'scheduled' && a !== b && (a === PLACEHOLDER_TIME || b === PLACEHOLDER_TIME)
+  const minutesApart = a === null || b === null || guess ? null : Math.abs(a - b)
   // A finished case often started late, so only the schedule can contradict a time.
-  const timeAgrees = kind === 'history' || minutesApart === null || minutesApart <= 5
+  const timeAgrees = kind !== 'scheduled' || minutesApart === null || minutesApart <= 5
 
   const identity = surgeon >= 0.9 && facility === 'same' && procedure >= 0.85
   const sure = identity && dayShift === 0 && timeAgrees
@@ -192,8 +210,9 @@ function compare(planner: Planner, { kind, scheduledColumnVisible }: Shot, row: 
   const closeness = minutesApart === null ? 4 : minutesApart <= 5 ? 15 : minutesApart <= 30 ? 10 : minutesApart <= 120 ? 5 : 0
   // The Scheduled column says whether the case was fast tracked. When it is not in
   // the picture, a finished case is most likely the one that was.
-  const likelyFastTracked = kind !== 'history' || reading.scheduled || !scheduledColumnVisible
-  const score = 40 - 9 * Math.abs(dayShift) + 25 * surgeon + 20 * procedure + (facility === 'same' ? 10 : 0) + closeness +
+  const likelyFastTracked = reading.scheduled || kind !== 'history' || !scheduledColumnVisible
+  const sameNumber = Boolean(reading.number) && reading.number === item.salesforceNumber
+  const score = (sameNumber ? 100 : 0) + 40 - 9 * Math.abs(dayShift) + 25 * surgeon + 20 * procedure + (facility === 'same' ? 10 : 0) + closeness +
     (item.fastTracking === likelyFastTracked ? 3 : 0) +
     // Between two identical cases, claim the one already reconciled first, so
     // importing the same screenshot twice changes nothing.
@@ -212,13 +231,17 @@ export interface Plan {
 }
 
 export function planImport(planner: Planner, shots: Shot[], fixes: Record<string, Fix> = {}, today = todayKey()): Plan {
-  // The same case can be on the schedule and in the history, so each kind of list
-  // is matched on its own. The history also sees what the schedule is adding.
-  const scheduled = planShots(planner, shots.filter((s) => s.kind === 'scheduled'), fixes, today)
-  const rest = shots.filter((s) => s.kind !== 'scheduled')
-  if (!rest.length) return { items: scheduled, notInSalesforce: [] }
-  const ahead = scheduled.length ? applyImport(planner, scheduled).planner : planner
-  const items = [...scheduled, ...planShots(ahead, rest, fixes, today)]
+  // The same case can be on more than one list, so each kind of list is matched
+  // on its own, and sees what the lists before it are about to change.
+  const items: Item[] = []
+  let ahead = planner
+  for (const kind of ['scheduled', 'auto', 'history', 'unknown'] as const) {
+    const list = shots.filter((s) => s.kind === kind)
+    if (!list.length) continue
+    const planned = planShots(ahead, list, fixes, today)
+    items.push(...planned)
+    ahead = applyImport(ahead, planned).planner
+  }
   return { items, notInSalesforce: findMissing(planner, items, today) }
 }
 
@@ -315,7 +338,7 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
     if (repeats.has(id)) return { ...base, state: 'check', action: 'skip', match: null, reason: 'Another screenshot has a row just like this. Is this a second case?' }
 
     const fastTracked = shot.kind === 'scheduled' || reading.scheduled
-    const completed = shot.kind === 'history' && reading.status === 'completed'
+    const completed = (shot.kind === 'history' || shot.kind === 'auto') && reading.status === 'completed'
     const flags = { fastTracking: fix.fastTracking ?? fastTracked, reconciled: fix.reconciled ?? completed }
 
     if (fix.action) {
@@ -343,7 +366,7 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
     else if (reading.facility.how === 'unsure') doubts.push(`Is “${row.hospital || shot.accountName}” one of your hospitals?`)
     if (!reading.surgeon.name) doubts.push('No surgeon is shown.')
     else if (reading.surgeon.how === 'unsure') doubts.push(`Is “${row.surgeon}” ${joinWords(reading.surgeon.options.slice(0, 2)).replace(' and ', ' or ')}?`)
-    const unclear = row.unclear.filter((f) => !(f in fix) && !(f === 'hospital' && fix.facility) && (f !== 'time' || shot.kind === 'scheduled') && (f !== 'scheduled' || shot.scheduledColumnVisible))
+    const unclear = row.unclear.filter((f) => !(f in fix) && !(f === 'hospital' && fix.facility) && f !== 'number' && (f !== 'time' || shot.kind === 'scheduled') && (f !== 'scheduled' || shot.scheduledColumnVisible))
     if (unclear.length) doubts.push(`Hard to read: ${joinWords(unclear)}.`)
     if (shot.kind === 'unknown') doubts.push('This does not look like a list the app knows.')
 
@@ -359,8 +382,8 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
       if (sure) {
         // Same day, same surgeon, same procedure, one done and one not, and only
         // one row to go on. Guessing here is how the wrong case gets closed.
-        const margin = shot.scheduledColumnVisible ? 2 : 5
-        const twin = intent === 'reconcile' || intent === 'cancel'
+        const margin = shot.kind === 'history' && !shot.scheduledColumnVisible || shot.kind === 'auto' ? 5 : 2
+        const twin = !nothingToDo || intent === 'reconcile'
           ? options.find((e) => e.sure && !e.case.reconciled && !claimed.has(e.case.id) && e.score >= match.score - margin) : undefined
         if (twin && !item.reconciled) return settle('check', intent, 'You have more than one case like this on that day. Which one is this?')
         // A case Salesforce already confirmed is this same row again, seen in an
@@ -369,6 +392,7 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
           return { ...settle('check', intent, 'You have two cases like this on that day and one is already reconciled. Is this the other one?'), match: twin }
         }
         if (doubts.length && !nothingToDo) return settle('check', intent, doubts[0])
+        if (completed && reading.scheduled && item.reconciled && !item.fastTracking) return settle('ready', 'fastTrack', 'Already reconciled. Salesforce shows it was also fast tracked.')
         if (nothingToDo) {
           return settle('skip', 'skip', intent === 'reconcile' ? 'Already reconciled.' : item.fastTracking ? 'Already in your planner as fast tracked.' : 'Already in your planner.')
         }
@@ -395,6 +419,7 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
     }
     if (reading.status === 'cancelled') return settle('skip', 'skip', 'Cancelled in Salesforce and not in your planner.')
     if (reading.status === '' || reading.status === 'other') return settle('check', 'add', row.status ? `Salesforce status is “${row.status}”.` : 'No status is shown.')
+    if (shot.kind === 'auto' && reading.date <= today) return settle('ready', 'add', 'No fast-tracked case fits, so it is added as reconciled only.')
     if (completed && reading.date > today) return settle('check', 'add', 'Marked completed, but the date is in the future.')
     if (reading.scheduled) return settle('check', 'add', 'Fast tracked in Salesforce, but not in your planner.')
     return settle('ready', 'add', completed ? 'Not in your planner. It was done without being fast tracked.' : 'Not in your planner yet.')
@@ -435,9 +460,14 @@ export function applyImport(planner: Planner, items: Item[], now = new Date().to
   let next = planner
   const done = { added: 0, reconciled: 0, fastTracked: 0, cancelled: 0 }
   for (const item of items) {
-    if (item.state !== 'ready') continue
     const { reading, row, action, match } = item
-    const trace = { salesforceImportedAt: now, salesforceStatus: row.status, salesforceScheduledDate: row.scheduled }
+    if (item.state === 'skip' && reading.number && match && next.cases[match.case.id] && !next.cases[match.case.id].salesforceNumber) {
+      // Nothing to change, but the number makes this case certain from now on.
+      next = putCases(next, [{ ...next.cases[match.case.id], salesforceNumber: reading.number, salesforceTime: reading.time }])
+    }
+    if (item.state !== 'ready') continue
+    const number = reading.number ? { salesforceNumber: reading.number, salesforceTime: reading.time } : {}
+    const trace = { ...number, salesforceImportedAt: now, salesforceStatus: item.shot.kind === 'auto' ? 'Auto reconciled' : row.status, salesforceScheduledDate: row.scheduled }
 
     if (action === 'add') {
       const facility = reading.facility.name
@@ -468,7 +498,7 @@ export function applyImport(planner: Planner, items: Item[], now = new Date().to
     if (match.differences.includes('procedure') && reading.procedure.name) updated.procedure = reading.procedure.name
     if (action === 'fastTrack') {
       updated.fastTracking = true
-      if (reading.time) updated.time = reading.time
+      if (reading.time && (!current.time || toMinutes(reading.time) !== PLACEHOLDER_TIME) && item.shot.kind === 'scheduled') updated.time = reading.time
       done.fastTracked += 1
     } else if (action === 'reconcile') {
       updated.reconciled = true

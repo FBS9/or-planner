@@ -17,7 +17,7 @@ const FILLER = new Set(['the', 'and', 'with', 'without', 'of', 'for', 'a', 'proc
   'davinci', 'laparoscopic', 'laparoscopy', 'repair', 'surgery', 'total', 'hernia', 'mesh', 'ipom', 'tapp', 'tep', 'etep', 'bilateral', 'unilateral', 'left', 'right', 'other', 'low'])
 /** Naming two different words from one group means two different procedures. */
 const EXCLUSIVE = [
-  ['benign', 'malignant'], ['partial', 'radical', 'simple'], ['sleeve', 'bypass'], ['inguinal', 'ventral', 'hiatal', 'femoral'],
+  ['benign', 'malignant'], ['partial', 'radical', 'simple'], ['sleeve', 'bypass'], ['inguinal', 'ventral', 'hiatal', 'femoral', 'parastomal'],
   ['cholecystectomy', 'colectomy', 'hysterectomy', 'prostatectomy', 'nephrectomy', 'cystectomy', 'appendectomy', 'lobectomy', 'myomectomy', 'splenectomy', 'gastrectomy', 'thymectomy', 'adrenalectomy'],
 ]
 /** Often swapped once the surgeon is inside, so they count as one procedure. */

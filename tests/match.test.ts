@@ -4,7 +4,7 @@ import { assign } from '../src/lib/match/assign'
 import { facilityScore, matchFacility, matchSurgeon, surgeonScore } from '../src/lib/match/names'
 import { procedureScore } from '../src/lib/match/procedures'
 import type { Planner } from '../src/lib/types'
-import { LAKE, NORTH, TODAY, history, kase, planner, row, schedule } from './helpers'
+import { LAKE, NORTH, TODAY, auto, history, kase, planner, row, schedule } from './helpers'
 
 const plan = (p: Planner, shots: Shot[], fixes: Record<string, Fix> = {}) => planImport(p, shots, fixes, TODAY)
 const one = (p: Planner, shot: Shot, fixes: Record<string, Fix> = {}) => plan(p, [shot], fixes).items[0]
@@ -219,6 +219,52 @@ describe('what the real screens look like', () => {
   })
   it('knows a surgeon from another hospital', () => {
     expect(one(planner(), schedule([row({ surgeon: 'Theo J Lindqvist', date: '3/24/2026' })])).reading.surgeon).toMatchObject({ name: 'Theo Lindqvist', how: 'matched' })
+  })
+})
+
+describe('auto reconciled cases', () => {
+  const [first, second] = [{ number: 'C32270001', time: '7:52 AM' }, { number: 'C32270002', time: '11:23 AM' }]
+  it('closes the fast-tracked case, keeps the planned time and remembers the number', () => {
+    const c = kase()
+    expect(run(planner(c), [auto([row(first)])]).cases[c.id]).toMatchObject({ reconciled: true, time: '7:30 AM', salesforceNumber: 'C32270001', salesforceTime: '7:52 AM' })
+  })
+  it('uses the start time to tell two identical cases apart', () => {
+    const [a, b] = [kase(), kase({ time: '11:00 AM' })]
+    const after = run(planner(a, b), [auto([row(second)])])
+    expect([after.cases[a.id].reconciled, after.cases[b.id].reconciled]).toEqual([false, true])
+  })
+  it('adds what was never fast tracked as reconciled only', () => {
+    expect(Object.values(run(planner(), [auto([row(first)])]).cases)).toMatchObject([{ reconciled: true, fastTracking: false }])
+  })
+  it('never imports one procedure number twice, and never merges two', () => {
+    const p = run(planner(), [auto([row(first)])])
+    expect(plan(p, [auto([row(first)])]).items[0].state).toBe('skip')
+    expect(plan(p, [auto([row({ ...first, number: 'C32270007' })])]).items[0].state).toBe('skip')
+    expect(plan(p, [auto([row(second)])]).items[0]).toMatchObject({ state: 'ready', action: 'add' })
+  })
+  it('counts a case once when it is also in the hospital list, and learns it was fast tracked', () => {
+    const after = run(planner(), [history([row()]), auto([row(first)])])
+    expect(Object.values(after.cases)).toMatchObject([{ reconciled: true, fastTracking: true, salesforceNumber: 'C32270001' }])
+  })
+  it('adds the number to a case the hospital list already closed', () => {
+    const c = kase()
+    const after = run(run(planner(c), [history([row()])]), [auto([row(first)])])
+    expect(Object.values(after.cases)).toMatchObject([{ id: c.id, salesforceNumber: 'C32270001' }])
+  })
+  it('does not call a case missing because it is not on this list', () => {
+    expect(plan(planner(kase({ surgeon: 'Omar Castellano' })), [auto([row(first)])]).notInSalesforce).toEqual([])
+  })
+})
+
+describe('the 6:00 AM placeholder', () => {
+  it('matches a case with a real time and keeps that time', () => {
+    const c = kase({ fastTracking: false, time: '9:15 AM', date: '2026-03-24' })
+    const after = run(planner(c), [schedule([row({ date: '3/24/2026', time: '06:00 AM' })])])
+    expect(Object.values(after.cases)).toMatchObject([{ id: c.id, fastTracking: true, time: '9:15 AM' }])
+  })
+  it('is replaced once Salesforce has a real time', () => {
+    const c = kase({ fastTracking: false, time: '6:00 AM', date: '2026-03-24' })
+    expect(run(planner(c), [schedule([row({ date: '3/24/2026', time: '09:15 AM' })])]).cases[c.id].time).toBe('9:15 AM')
   })
 })
 
