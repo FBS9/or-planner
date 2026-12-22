@@ -30,7 +30,7 @@ export function Import() {
   const tally = (action: Item['action'], word: string) => { const n = ready.filter((i) => i.action === action).length; return n ? `${n} ${word}` : '' }
   const summary = [tally('reconcile', 'to reconcile'), tally('add', 'to add'), tally('fastTrack', 'to mark fast tracked'), tally('cancel', 'to cancel')].filter(Boolean).join(', ')
   // The same question many times over gets one answer.
-  const sameQuestion = Object.entries(Object.groupBy(check.filter((i) => i.action === 'add' && !i.match && i.reading.date && i.reading.facility.name), (i) => i.reason)).filter(([, list]) => list!.length > 2) as [string, Item[]][]
+  const sameQuestion = Object.entries(Object.groupBy(check.filter((i) => i.action === 'add' && !i.match && !i.options.length && i.reading.date && i.reading.facility.name), (i) => i.reason)).filter(([, list]) => list!.length > 2) as [string, Item[]][]
 
   return (
     <section className="import">

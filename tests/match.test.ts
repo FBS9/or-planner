@@ -114,6 +114,38 @@ describe('completed cases', () => {
     const after = run(planner(), [history([row({ scheduled: '' })])])
     expect(Object.values(after.cases)).toMatchObject([{ fastTracking: false, reconciled: true, growth: true, facility: NORTH, date: '2026-03-16' }])
   })
+  describe('a case that is already in the planner', () => {
+    const before = (over = {}) => kase({ procedure: 'Appendectomy', time: '', fastTracking: false, reconciled: true, salesforceImportedAt: 'x', salesforceStatus: 'Completed', ...over })
+    const appy = (over = {}) => history([row({ procedure: 'Appendectomy', ...over })])
+    it('is marked fast tracked instead of added again', () => {
+      for (const c of [before(), before({ salesforceImportedAt: undefined, salesforceStatus: undefined }), before({ reconciled: false })]) {
+        for (const shot of [appy(), schedule([row({ procedure: 'Appendectomy' })])]) {
+          const cases = Object.values(run(planner(c), [shot]).cases)
+          expect(cases).toHaveLength(1)
+          expect(cases[0]).toMatchObject({ id: c.id, fastTracking: true })
+          expect(isAddOn(cases[0])).toBe(false)
+        }
+      }
+    })
+    it('is never copied by an auto reconciled row', () => {
+      expect(Object.keys(run(planner(before()), [auto([row({ procedure: 'Appendectomy' })])]).cases)).toHaveLength(1)
+    })
+    it.each([['procedure', { procedure: 'Cholecystectomy' }], ['hospital', { facility: LAKE }]])('is asked about when only the %s differs', (_name, over) => {
+      const c = before(over)
+      for (const scheduled of ['3/16/2026', '']) {
+        const shot = history([row({ procedure: 'Appendectomy', scheduled })])
+        if ('facility' in over) shot.rows.push(row({ surgeon: 'Theo Lindqvist', hospital: LAKE, scheduled: '' }))
+        expect(one(planner(c), shot)).toMatchObject({ state: 'check', options: [{ case: { id: c.id } }] })
+      }
+    })
+    it('does not stop a second, separate case', () => {
+      const cases = Object.values(run(planner(before()), [history([row({ procedure: 'Appendectomy' }), row({ procedure: 'Appendectomy' })])]).cases)
+      expect(cases).toHaveLength(2)
+    })
+    it('does not ask about a different finished case when the robot sends a new one', () => {
+      expect(one(planner(before({ procedure: 'Cholecystectomy' })), auto([row({ procedure: 'Appendectomy' })]))).toMatchObject({ state: 'ready', action: 'add' })
+    })
+  })
   describe('add ons', () => {
     const marks = (p: Planner) => Object.values(p.cases).map(isAddOn)
     it('marks finished cases with no matching fast track', () => {

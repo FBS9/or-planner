@@ -398,7 +398,7 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
         }
         if (completed && reading.date > today) return settle('check', intent, 'Marked completed, but the date is in the future.')
         if (reading.status === 'other') return settle('check', intent, `Salesforce status is “${row.status}”.`)
-        const reasons = { reconcile: item.fastTracking ? 'Matches your fast-tracked case.' : 'Matches a case you planned but did not fast track, so it is an add on.', fastTrack: 'Matches a case you already planned.', cancel: 'Cancelled in Salesforce.', add: '', skip: '' }
+        const reasons = { reconcile: item.fastTracking ? 'Matches your fast-tracked case.' : reading.scheduled ? 'Matches a case you planned. Salesforce shows it was fast tracked.' : 'Matches a case you planned but did not fast track, so it is an add on.', fastTrack: 'Matches a case you already planned.', cancel: 'Cancelled in Salesforce.', add: '', skip: '' }
         return settle(intent === 'cancel' ? 'check' : 'ready', intent, reasons[intent])
       }
 
@@ -419,22 +419,26 @@ function planShots(planner: Planner, shots: Shot[], fixes: Record<string, Fix>, 
     }
     if (reading.status === 'cancelled') return settle('skip', 'skip', 'Cancelled in Salesforce and not in your planner.')
     if (reading.status === '' || reading.status === 'other') return settle('check', 'add', row.status ? `Salesforce status is “${row.status}”.` : 'No status is shown.')
-    if (shot.kind === 'auto' && reading.date <= today) return settle('ready', 'add', 'No matching fast track.')
     if (completed && reading.date > today) return settle('check', 'add', 'Marked completed, but the date is in the future.')
-    if (reading.scheduled) {
-      // A fast track of this surgeon's still waiting nearby could be this one, moved or changed.
-      const waiting = Object.values(planner.cases)
-        .filter((c) => c.fastTracking && !c.reconciled && !claimed.has(c.id) && c.facility === reading.facility.name &&
-          surgeonScore(reading.surgeon.name, c.surgeon) >= 0.9 && Math.abs(daysBetween(c.date, reading.date)) <= MAX_DAY_SHIFT)
-        .map((c): Evidence => {
-          const dayShift = daysBetween(c.date, reading.date)
-          const procedure = procedureScore(reading.procedure.name, c.procedure)
-          return { case: c, score: 20 * procedure - 9 * Math.abs(dayShift), sure: false, dayShift, minutesApart: null, differences: [...(dayShift ? ['date' as const] : []), ...(procedure < 0.85 ? ['procedure' as const] : [])] }
-        }).sort((a, b) => b.score - a.score)
-      if (waiting.length) return { ...settle('check', 'add', 'Fast tracked in Salesforce, but not in your planner. Is it one of these, moved or changed?'), options: waiting }
-      return settle('ready', 'add', 'Fast tracked in Salesforce, but not in your planner.')
-    }
-    return settle('ready', 'add', 'No matching fast track.')
+
+    // Before adding anything, look once more for a case it could be a copy of.
+    const near = Object.values(planner.cases).map((c): Evidence | null => {
+      if (claimed.has(c.id) || surgeonScore(reading.surgeon.name, c.surgeon) < 0.9) return null
+      if (reading.number && text(c.salesforceNumber) && reading.number !== c.salesforceNumber) return null
+      const dayShift = daysBetween(c.date, reading.date)
+      if (Math.abs(dayShift) > MAX_DAY_SHIFT) return null
+      const procedure = procedureScore(reading.procedure.name, c.procedure)
+      const here = c.facility === reading.facility.name
+      // Salesforce already confirmed that one. It is only in doubt when a list
+      // that should show it does not. Auto reconciled lists only show new cases.
+      const settled = c.reconciled && statusOf(text(c.salesforceStatus)) === 'completed' && (shot.kind !== 'history' || !covered.has(`${c.facility}|${c.date}`))
+      const possible = (reading.scheduled && here && c.fastTracking && !c.reconciled) || (!settled && ((dayShift === 0 && here) || (procedure >= 0.85 && (dayShift === 0 || (here && covered.has(`${c.facility}|${c.date}`))))))
+      if (!possible) return null
+      return { case: c, score: 20 * procedure + (here ? 10 : 0) - 9 * Math.abs(dayShift), sure: false, dayShift, minutesApart: null,
+        differences: [...(dayShift ? ['date' as const] : []), ...(here ? [] : ['hospital' as const]), ...(procedure < 0.85 ? ['procedure' as const] : [])] }
+    }).filter((e): e is Evidence => e !== null).sort((a, b) => b.score - a.score)
+    if (near.length) return { ...settle('check', 'add', near.length > 1 ? 'You already have cases close to this. Is it one of them?' : 'You already have a case close to this. Is it the same one?'), options: near }
+    return settle('ready', 'add', reading.scheduled ? 'Fast tracked in Salesforce, but not in your planner.' : 'No matching fast track.')
   })
 
 }
