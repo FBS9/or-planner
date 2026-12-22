@@ -45,37 +45,42 @@ export function clean(value: unknown, model: string): Extraction {
   }
 }
 
-async function readWithOpenAI(image: Image, model: string): Promise<Extraction> {
+/** Calls OpenAI and turns its failures into something a person can act on. */
+export async function callOpenAI(request: { model: string } & Record<string, unknown>): Promise<{ body: any; model: string }> {
   const key = process.env.OPENAI_API_KEY
   if (!key) throw new ReadError('OPENAI_API_KEY is missing in the Vercel project settings.', 500)
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      store: false,
-      reasoning: { effort: process.env.EXTRACT_EFFORT || 'low' },
-      input: [{
-        role: 'user',
-        content: [
-          { type: 'input_text', text: PROMPT },
-          // Full resolution. The default shrinks a wide table until dates blur.
-          { type: 'input_image', image_url: `data:${image.mimeType};base64,${image.base64}`, detail: 'original' },
-        ],
-      }],
-      text: { format: { type: 'json_schema', name: 'salesforce_rows', strict: true, schema: SCHEMA } },
-    }),
+    body: JSON.stringify({ store: false, ...request }),
   })
   const body: any = await response.json().catch(() => ({}))
   if (!response.ok) {
     const code = body?.error?.code
     // The key may not have access to the newer model yet.
-    if ((code === 'model_not_found' || response.status === 404) && model !== SMALL_MODEL) return readWithOpenAI(image, SMALL_MODEL)
+    if ((code === 'model_not_found' || response.status === 404) && request.model !== SMALL_MODEL) return callOpenAI({ ...request, model: SMALL_MODEL })
     if (code === 'insufficient_quota') throw new ReadError('Your OpenAI account is out of credit. Add credit at platform.openai.com, then try again.', 402)
     if (response.status === 429) throw new ReadError('OpenAI is busy. Wait a minute, then try again.', 429)
     if (response.status === 401) throw new ReadError('OpenAI did not accept the API key saved in Vercel.', 502)
-    throw new ReadError(body?.error?.message || 'OpenAI could not read this screenshot.')
+    throw new ReadError(body?.error?.message || 'OpenAI could not answer. Try again.')
   }
+  return { body, model: request.model }
+}
+
+async function readWithOpenAI(image: Image, asked: string): Promise<Extraction> {
+  const { body, model } = await callOpenAI({
+    model: asked,
+    reasoning: { effort: process.env.EXTRACT_EFFORT || 'low' },
+    input: [{
+      role: 'user',
+      content: [
+        { type: 'input_text', text: PROMPT },
+        // Full resolution. The default shrinks a wide table until dates blur.
+        { type: 'input_image', image_url: `data:${image.mimeType};base64,${image.base64}`, detail: 'original' },
+      ],
+    }],
+    text: { format: { type: 'json_schema', name: 'salesforce_rows', strict: true, schema: SCHEMA } },
+  })
   if (body.status === 'incomplete') throw new ReadError('This screenshot has too many rows to read at once. Split it in two.')
   const parts = (body.output ?? []).flatMap((item: any) => item.content ?? [])
   if (parts.some((part: any) => part.type === 'refusal')) throw new ReadError('The AI declined to read this screenshot.')
