@@ -1,5 +1,5 @@
 import { answer, readItems } from './_lib/ask.js'
-import { isAllowed, type Request, type Response } from './_lib/auth.js'
+import { refusal, type Request, type Response } from './_lib/auth.js'
 import { ReadError } from './_lib/read.js'
 
 export default async function handler(req: Request, res: Response) {
@@ -8,7 +8,8 @@ export default async function handler(req: Request, res: Response) {
     return res.status(405).json({ error: 'Send a POST request.' })
   }
   try {
-    if (!(await isAllowed(req))) return res.status(401).json({ error: 'Sign in again to ask about your cases.' })
+    const refused = await refusal(req, 'ask about your cases')
+    if (refused) return res.status(refused.status).json({ error: refused.error })
     const items = readItems(req.body?.items)
     if (!items) return res.status(400).json({ error: 'This conversation got too long. Start a new one.' })
     return res.status(200).json(await answer(items, req.body.about ?? {}, req.body.last === true))

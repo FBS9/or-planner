@@ -1,11 +1,13 @@
-import { Download, Pencil, Plus, Table2, Trash2, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Download, Pencil, Plus, Send, Table2, Trash2, Upload } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { todayKey } from '../lib/dates'
+import { inviteFromLink, inviteLink, type Invite } from '../lib/invite'
 import { merge3 } from '../lib/merge'
 import { addFacility, addProcedure, editSurgeon, facilityNames, fromSnapshot, hideProcedure, isGrowthSurgeon, isSnapshot, procedureRoster, putSurgeon, removeFacility, removeSurgeon, renameFacility, renameProcedure, setGrowthSurgeon, surgeonsAt, toSnapshot, type ProcedureEntry } from '../lib/planner'
 import { download } from '../lib/share'
 import { toCsv } from '../lib/stats'
 import type { Surgeon } from '../lib/types'
+import { cancelInvite, invite, loadPeople, removeMember, type People } from '../state/people'
 import { getPlanner, getTheme, isDemo, keepRestorePoint, restorePoints, setPlanner, setTheme, showToast, update, usePlanner, type Theme } from '../state/store'
 import { signIn, signOut, syncNow, useSync } from '../state/sync'
 import { Segmented } from '../ui/bits'
@@ -21,6 +23,7 @@ export function Setup() {
     <div className="page setup">
       <header className="bar"><h1>Setup</h1></header>
       <Account />
+      <Access />
       <Hospitals />
       <Procedures />
       <section>
@@ -35,15 +38,21 @@ export function Setup() {
 
 function Account() {
   const sync = useSync()
-  const [email, setEmail] = useState('')
+  const [joining, setJoining] = useState(() => inviteFromLink(location.hash))
+  const [email, setEmail] = useState(joining?.email ?? '')
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const submit = async (create: boolean) => {
+  const submit = async () => {
     if (!email.trim() || !password) return setMessage('Enter your email and password.')
     setBusy(true)
-    setMessage(await signIn(email.trim(), password, create))
+    const problem = await signIn(email.trim(), password, joining?.code)
+    setMessage(problem)
     setBusy(false)
+    if (joining && (!problem || /sign in/i.test(problem))) {
+      setJoining(null)
+      history.replaceState(null, '', '#setup')
+    }
     setPassword('')
   }
   const states = { off: '', 'signed-out': '', syncing: 'Saving to the cloud', synced: 'Everything is saved to the cloud', offline: 'Offline. Changes will sync when you are back online.', error: sync.error }
@@ -58,14 +67,78 @@ function Account() {
             <span className="row"><button type="button" className="button" onClick={syncNow}>Sync now</button><button type="button" className="button" onClick={signOut}>Sign out</button></span>
           </div>
         ) : (
-          <form className="sign-in" onSubmit={(e) => { e.preventDefault(); void submit(false) }}>
-            <p className="lead">Sign in to keep your phone and computer in step, and to read Salesforce screenshots. Use the same account as before.</p>
-            <div className="field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-            <div className="field"><label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+          <form className="sign-in" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+            <p className="lead">{joining ? 'You are invited to OR Planner. Choose a password to create your account.' : 'Sign in to keep your phone and computer in step, and to read Salesforce screenshots. New here? Ask the person who runs OR Planner for an invite link.'}</p>
+            <div className="field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="username" readOnly={joining !== null} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <div className="field"><label htmlFor="password">{joining ? 'Choose a password' : 'Password'}</label><input id="password" type="password" autoComplete={joining ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></div>
             {message && <p className="problem" role="alert">{message}</p>}
-            <div className="row"><button type="submit" className="button primary" disabled={busy}>{busy ? 'Signing in' : 'Sign in'}</button><button type="button" className="button" disabled={busy} onClick={() => submit(true)}>Create account</button></div>
+            <div className="row"><button type="submit" className="button primary" disabled={busy}>{joining ? (busy ? 'Creating account' : 'Create account') : busy ? 'Signing in' : 'Sign in'}</button>{joining && <button type="button" className="button" disabled={busy} onClick={() => { setJoining(null); setMessage(''); history.replaceState(null, '', '#setup') }}>I already have an account</button>}</div>
           </form>
         )}
+    </section>
+  )
+}
+
+/** Only the owner sees this. The database refuses everyone else too. */
+function Access() {
+  const { email } = useSync()
+  const [people, setPeople] = useState<People | null>(null)
+  const [draft, setDraft] = useState('')
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [removing, setRemoving] = useState<People['members'][number] | null>(null)
+  const load = useCallback(async () => {
+    try { setPeople(email ? await loadPeople() : null) } catch { /* offline, so the list is not shown */ }
+  }, [email])
+  useEffect(() => { void load() }, [load])
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setProblem('')
+    try { await work(); await load() } catch (error) { setProblem((error as Error).message) }
+    setBusy(false)
+  }
+  const send = async (item: Invite) => {
+    const text = `Here is your invite to OR Planner. Open the link and choose a password for ${item.email}. It works once.`
+    const url = inviteLink(item, location.origin)
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try { return await navigator.share({ text, url }) } catch (error) { if ((error as Error).name === 'AbortError') return }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`)
+      showToast('Invite copied. Paste it into a text or email to them.')
+    } catch { setProblem(`Copy this link and send it to them: ${url}`) }
+  }
+  if (isDemo || !people) return null
+  return (
+    <section>
+      <h2 className="section-title">Who can use OR Planner</h2>
+      <p className="lead">Only the people here can create an account, sync and use the AI, which runs on your OpenAI credit. Everyone has their own planner and cannot see yours.</p>
+      <ul className="people">
+        {people.members.map((m) => (
+          <li key={m.user_id}><span className="roster-name"><strong>{m.email}</strong><span className="quiet">{m.role === 'owner' ? 'You' : 'Has an account'}</span></span>
+            {m.role !== 'owner' && <button type="button" className="button small" disabled={busy} onClick={() => setRemoving(m)}>Remove</button>}</li>
+        ))}
+        {people.invites.map((i) => (
+          <li key={i.email}><span className="roster-name"><strong>{i.email}</strong><span className="quiet">Invited, not joined yet</span></span>
+            <button type="button" className="button small" onClick={() => void send(i)}><Send />Send link</button>
+            <button type="button" className="button small" disabled={busy} onClick={() => void run(() => cancelInvite(i.email))}>Cancel</button></li>
+        ))}
+      </ul>
+      <form className="invite" onSubmit={(e) => { e.preventDefault(); void run(async () => {
+        const made = await invite(draft)
+        showToast(made ? 'Invite ready. Send them the link.' : 'They already have an account, so they can sign in now.')
+        setDraft('')
+      }) }}>
+        <div className="field"><label htmlFor="invite">Invite someone by email</label><input id="invite" type="email" required autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
+        <button type="submit" className="button primary" disabled={busy}>Invite</button>
+      </form>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      {removing && (
+        <Sheet title="Remove this person?" onClose={() => setRemoving(null)} footer={<button type="button" className="button danger" onClick={() => { const m = removing; setRemoving(null); void run(() => removeMember(m.user_id)) }}>Remove</button>}>
+          <p>{removing.email} will not be able to sync or use the AI. Their planner is kept, and you can invite them again.</p>
+        </Sheet>
+      )}
     </section>
   )
 }

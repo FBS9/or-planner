@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/extract-salesforce-cases.ts": { "maxDuration": 120 },
-    "api/ask.ts": { "maxDuration": 60 }
+    "api/ask.ts": { "maxDuration": 60 },
+    "api/keep-awake.ts": { "maxDuration": 30, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+  },
+  "schedules": {
+    "keep-database-awake": { "schedule": "0 */6 * * *", "function": "api/keep-awake" }
   }
 }

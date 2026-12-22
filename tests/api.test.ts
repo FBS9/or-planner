@@ -9,6 +9,7 @@ const good = () => openai({ status: 'completed', output: [{ type: 'reasoning' },
 const calls: { url: string; body: any }[] = []
 let replies: (() => Response)[] = []
 let signedIn = 200
+let membership: unknown = [{ role: 'member' }]
 
 async function post(body: unknown, headers: Record<string, string> = { authorization: 'Bearer user-token' }) {
   let status = 0
@@ -22,11 +23,12 @@ beforeEach(() => {
   calls.length = 0
   replies = [good]
   signedIn = 200
+  membership = [{ role: 'member' }]
   vi.stubEnv('OPENAI_API_KEY', 'test')
   vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test')
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon')
   vi.stubGlobal('fetch', async (url: string, init: any) => {
-    if (url.startsWith('https://db.test')) return new Response('{}', { status: signedIn })
+    if (url.startsWith('https://db.test')) return new Response(JSON.stringify(membership), { status: signedIn })
     calls.push({ url, body: JSON.parse(init.body) })
     return replies.shift()!()
   })
@@ -54,6 +56,13 @@ it('refuses strangers and says when the database is asleep', async () => {
   expect((await post({ imageBase64: PNG, mimeType: 'image/png' })).status).toBe(401)
   signedIn = 503
   expect((await post({ imageBase64: PNG, mimeType: 'image/png' })).json.error).toContain('paused')
+  expect(calls).toHaveLength(0)
+})
+it('refuses someone who has an account but was not invited or was removed', async () => {
+  membership = []
+  const { status, json } = await post({ imageBase64: PNG, mimeType: 'image/png' })
+  expect(status).toBe(403)
+  expect(json.error).toContain('invited')
   expect(calls).toHaveLength(0)
 })
 it('explains bad files, cut-off answers and missing credit', async () => {

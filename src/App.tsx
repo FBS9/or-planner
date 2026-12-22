@@ -12,10 +12,10 @@ import { Settle } from './views/Settle'
 import { Setup } from './views/Setup'
 
 const VIEWS: View[] = ['day', 'week', 'months', 'settle', 'setup']
-/** Links and home screen shortcuts from the earlier version. */
-const OLD: Record<string, View> = { reconcile: 'settle', numbers: 'months' }
+/** Links and home screen shortcuts from the earlier version, and invite links. */
+const OLD: Record<string, View> = { reconcile: 'settle', numbers: 'months', join: 'setup' }
 const viewFromHash = (): View => {
-  const name = location.hash.slice(1)
+  const name = location.hash.slice(1).split('?')[0]
   return VIEWS.find((v) => v === name) ?? OLD[name] ?? 'week'
 }
 

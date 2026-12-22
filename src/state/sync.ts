@@ -108,6 +108,8 @@ async function exchange(userId: string, attempt = 0): Promise<void> {
 }
 
 const describe = (error: unknown) => {
+  // Only the "members only" rule refuses a signed-in person their own planner.
+  if ((error as { code?: string })?.code === '42501') return 'This account does not have access any more. Ask the person who runs OR Planner to invite you again.'
   const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error)
   return /fetch|network|load failed/i.test(message) ? 'The cloud is not answering. If this lasts, the Supabase project may be paused.' : message
 }
@@ -176,14 +178,21 @@ export async function startSync() {
 const authMessage = (message: string) =>
   /invalid login/i.test(message) ? 'That email and password do not match an account.'
   : /not confirmed/i.test(message) ? 'Open the confirmation link in your email first, then sign in.'
+  // The database turns away a sign-up without a matching invite.
+  : /database error saving/i.test(message) ? 'This invite has been used or cancelled. Ask for a new one.'
+  : /already registered/i.test(message) ? 'You already have an account. Sign in instead.'
+  : /not authorized/i.test(message) ? 'The confirmation email could not be sent. Tell the person who invited you.'
   : describe(message)
 
-export async function signIn(email: string, password: string, create = false): Promise<string> {
+/** With an invite code this creates the account. Without one it signs in. */
+export async function signIn(email: string, password: string, invite = ''): Promise<string> {
   if (!client) return 'Cloud sync is not set up for this copy of the app.'
-  const { data, error } = create
-    ? await client.auth.signUp({ email, password })
+  const { data, error } = invite
+    ? await client.auth.signUp({ email, password, options: { data: { invite } } })
     : await client.auth.signInWithPassword({ email, password })
   if (error) return authMessage(error.message)
+  // Sign-up answers this way for an address that already has an account.
+  if (invite && data.user && !data.session && !data.user.identities?.length) return 'You already have an account. Sign in instead.'
   return data.session ? '' : 'Check your email for a link to confirm the account, then sign in.'
 }
 
@@ -191,6 +200,9 @@ export async function signOut() {
   if (running) await running
   await client?.auth.signOut({ scope: 'local' })
 }
+
+/** The signed-in connection, for the few things that are not the planner. */
+export const cloud = () => (session ? client : null)
 
 /** Proves to the screenshot reader who is asking. */
 export async function accessToken(): Promise<string> {

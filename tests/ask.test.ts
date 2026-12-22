@@ -60,7 +60,7 @@ beforeEach(() => {
   signedIn = 200
   vi.stubEnv('OPENAI_API_KEY', 'test'); vi.stubEnv('VITE_SUPABASE_URL', 'https://db.test'); vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon')
   vi.stubGlobal('fetch', async (url: string, init: any) => {
-    if (url.startsWith('https://db.test')) return new Response('{}', { status: signedIn })
+    if (url.startsWith('https://db.test')) return new Response('[{"role":"owner"}]', { status: signedIn })
     requests.push(JSON.parse(init.body))
     return new Response(JSON.stringify({ status: 'completed', output: [{ type: 'reasoning', id: 'r', encrypted_content: 'z' }, { type: 'function_call', call_id: 'c1', name: 'count_cases', arguments: '{}' }] }))
   })

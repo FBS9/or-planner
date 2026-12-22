@@ -195,6 +195,11 @@ section > .action-bar { margin-inline: -6px; }
 .setting small { display: block; color: var(--muted); } .setting small.problem { color: var(--red); }
 .sign-in { display: grid; gap: 12px; max-width: 440px; }
 .sign-in .lead { margin: 0; }
+.people { border-top: 1px solid var(--line); margin-bottom: 14px; }
+.people li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 60px; border-bottom: 1px solid var(--line-soft); }
+.people .roster-name { flex: 1 1 140px; overflow-wrap: anywhere; }
+.invite { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; max-width: 520px; }
+.invite .field { flex: 1 1 240px; margin: 0; }
 .roster { border-top: 1px solid var(--line); }
 .roster:last-of-type { border-bottom: 1px solid var(--line); }
 .roster summary { justify-content: space-between; min-height: 52px; }

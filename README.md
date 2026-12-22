@@ -54,3 +54,11 @@ Add `?demo` to the address to try it with invented cases. The demo never touches
 | `api` | The screenshot reader and the questions |
 
 The planner is saved on the device and works offline. Signed in, it is also kept in the Supabase table `or_planner_sync` (see `supabase_schema.sql`). Changes made on two devices are merged case by case.
+
+## Who can use it
+
+The app is invite only. The rules are in `supabase_access.sql` and the database enforces them: a sign-up needs a matching invite, and syncing and the AI need a row in `app_members`. The first account is the owner, who invites and removes people in Setup. Accounts cannot be added from the Supabase dashboard, because the same rule applies there.
+
+## Keeping the database awake
+
+Supabase pauses a free project after about a week of little use. `api/keep-awake.ts` asks the database for something every six hours. Vercel runs it on the live app only (see `schedules` in `vercel.json`).
